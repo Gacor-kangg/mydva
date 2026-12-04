@@ -811,75 +811,89 @@
 
             const SizedBox(height: 16),
 
-            // SAVE
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOut,
-              child: FilledButton(
-                onPressed: (_loadingList || _saving) ? null : _saveToMyList,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _saved ? const Color(0xFF3FA35B) : blue,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(6),
+            
+            // SAVE & REMOVE
+            Row(
+              children: [
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                    child: FilledButton(
+                      onPressed: (_loadingList || _saving)
+                          ? null
+                          : _saveToMyList,
+                      style: FilledButton.styleFrom(
+                        backgroundColor:
+                            _saved ? const Color(0xFF3FA35B) : blue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          _saving
+                              ? 'Saving...'
+                              : (_saved ? 'Saved' : 'Save to My List'),
+                          key: ValueKey(_saving ? 'saving' : _saved),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Text(
-                    _saving
-                        ? 'Saving...'
-                        : (_saved ? 'Saved' : 'Save to My List'),
-                    key: ValueKey(_saving ? 'saving' : _saved),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+
+                if (_inList) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _saving ? null : _removeFromMyList,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color.fromARGB(255, 200, 34, 73),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      child: const Text(
+                        'Remove',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                ],
+              ],
             ),
-            if (_inList) ...[
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _saving ? null : _removeFromMyList,
-                child: const Text(
-                  'Remove from My List',
-                  style: TextStyle(color: Color(0xFFE57373)),
-                ),
-              ),
-            ],
           ],
         ),
       );
     }
+
 
     Widget _buildProgressControl() {
       final max = _maxEpisodes;
 
       return Padding(
         padding: const EdgeInsets.only(top: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-          children: [
-            const Text(
-              'Episodes watched',
-              style: TextStyle(color: mutedText, fontSize: 12),
-            ),
-            const SizedBox(width: 12),
-            _stepButton('-', () {
-              if (_progress > 0) {
-                setState(() {
-                  _progress--;
-                  _saved = false;
-                });
-              }
-            }),
-            SizedBox(
-              width: 96,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isNarrow = constraints.maxWidth < 340;
+
+            final progressInput = SizedBox(
+              width: isNarrow ? 90 : 110,
               child: Center(
                 child: _editingProgress
                     ? TextField(
@@ -888,19 +902,26 @@
                         keyboardType: TextInputType.number,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
-                          // langsung dibatasi saat mengetik (99 -> total episode)
-                          TextInputFormatter.withFunction((oldValue, newValue) {
-                            final limit = _maxEpisodes;
-                            final n = int.tryParse(newValue.text);
-                            if (limit == null || n == null || n <= limit) {
-                              return newValue;
-                            }
-                            final t = '$limit';
-                            return TextEditingValue(
-                              text: t,
-                              selection: TextSelection.collapsed(offset: t.length),
-                            );
-                          }),
+                          TextInputFormatter.withFunction(
+                            (oldValue, newValue) {
+                              final limit = _maxEpisodes;
+                              final n = int.tryParse(newValue.text);
+
+                              if (limit == null ||
+                                  n == null ||
+                                  n <= limit) {
+                                return newValue;
+                              }
+
+                              final t = '$limit';
+                              return TextEditingValue(
+                                text: t,
+                                selection: TextSelection.collapsed(
+                                  offset: t.length,
+                                ),
+                              );
+                            },
+                          ),
                         ],
                         textAlign: TextAlign.center,
                         onSubmitted: (_) => _commitProgress(),
@@ -923,7 +944,9 @@
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(6),
-                            borderSide: BorderSide(color: borderColor),
+                            borderSide: const BorderSide(
+                              color: Color.fromARGB(255, 193, 193, 198),
+                            ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(6),
@@ -946,49 +969,105 @@
                                 bottom: BorderSide(color: borderColor),
                               ),
                             ),
-                            child: Text(
-                              max == null ? '$_progress' : '$_progress / $max',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                max == null
+                                    ? '$_progress'
+                                    : '$_progress / $max',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
               ),
-            ),
-            _stepButton('+', () {
-              if (max == null || _progress < max) {
-                setState(() {
-                  _progress++;
-                  _saved = false;
-                });
-              }
-            }),
-          ],
-        ),
-            if (_maxIsAiredOnly)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(
-                  'Masih tayang, batasnya episode yang sudah tayang.',
-                  style: TextStyle(color: mutedText, fontSize: 11),
-                ),
-              ),
-          ],
+            );
+
+            final controls = Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _stepButton('-', () {
+                  if (_progress > 0) {
+                    setState(() {
+                      _progress--;
+                      _saved = false;
+                    });
+                  }
+                }),
+                progressInput,
+                _stepButton('+', () {
+                  if (max == null || _progress < max) {
+                    setState(() {
+                      _progress++;
+                      _saved = false;
+                    });
+                  }
+                }),
+              ],
+            );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isNarrow) ...[
+                  const Text(
+                    'Episodes watched',
+                    style: TextStyle(
+                      color: mutedText,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  controls,
+                ] else
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      const Text(
+                        'Episodes watched',
+                        style: TextStyle(
+                          color: mutedText,
+                          fontSize: 12,
+                        ),
+                      ),
+                      controls,
+                    ],
+                  ),
+
+                if (_maxIsAiredOnly)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Masih tayang, batasnya episode yang sudah tayang.',
+                      style: TextStyle(
+                        color: mutedText,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       );
     }
 
     Widget _stepButton(String text, VoidCallback onTap) {
       return Material(
-        color: cardColor,
+        color: const Color.fromARGB(255, 172, 172, 177),
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
-          hoverColor: const Color(0x224A6FC3),
+          hoverColor: const Color.fromARGB(154, 227, 228, 232),
           onTap: onTap,
           child: Container(
             width: 34,
