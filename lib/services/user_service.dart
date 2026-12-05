@@ -21,20 +21,46 @@ class UserService {
 
   Future<Map<String, dynamic>> getCurrentProfile() async {
     final user = _auth.currentUser;
-    if (user == null) return {'username': fallbackUsername, 'bio': ''};
-    final snapshot = await _firestore.collection('users').doc(user.uid).get();
+
+    if (user == null) {
+      return {
+        'username': fallbackUsername,
+        'bio': '',
+        'photoUrl': null,
+      };
+    }
+
+    final snapshot =
+        await _firestore.collection('users').doc(user.uid).get();
+
     final data = snapshot.data() ?? <String, dynamic>{};
-    final emailName = user.email != null && user.email!.contains('@') ? user.email!.split('@').first : fallbackUsername;
+
+    final emailName = user.email != null && user.email!.contains('@')
+        ? user.email!.split('@').first
+        : fallbackUsername;
+
+    final username = _nonEmpty(data['username']) ??
+        _nonEmpty(user.displayName) ??
+        emailName;
+
+    final photoUrl = _nonEmpty(user.photoURL) ??
+        _nonEmpty(data['photoUrl']);
+
+    await _syncPublicProfile(
+      uid: user.uid,
+      username: username,
+      photoUrl: photoUrl,
+    );
+
     return {
       ...data,
       'uid': user.uid,
-      'username': _nonEmpty(data['username']) ?? _nonEmpty(user.displayName) ?? emailName,
+      'username': username,
       'email': user.email ?? data['email'],
-      'photoUrl': user.photoURL ?? data['photoUrl'],
+      'photoUrl': photoUrl,
       'bio': data['bio']?.toString() ?? '',
     };
   }
-
   /// Stream URL foto profil user yang sedang login. Emit ulang setiap kali
   /// foto diubah atau dihapus, sehingga halaman lain (mis. Home) ikut
   /// diperbarui tanpa perlu dimuat ulang. Bernilai null jika tidak ada foto.
@@ -54,13 +80,32 @@ class UserService {
   Future<void> updateProfile({required String username, required String bio}) async {
     final user = _requireUser();
     final cleanName = username.trim();
-    if (cleanName.isEmpty) throw ArgumentError('Username tidak boleh kosong.');
+    if (cleanName.isEmpty) {
+      throw ArgumentError('Username tidak boleh kosong.');
+    }
+
     await user.updateDisplayName(cleanName);
+
+    final photoUrl = _nonEmpty(user.photoURL);
+
     await _firestore.collection('users').doc(user.uid).set({
-      'uid': user.uid, 'username': cleanName, 'email': user.email,
-      'photoUrl': user.photoURL, 'bio': bio.trim(), 'updatedAt': FieldValue.serverTimestamp(),
+      'uid': user.uid,
+      'username': cleanName,
+      'email': user.email,
+      'photoUrl': photoUrl,
+      'bio': bio.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+
+    await _firestore.collection('public_profiles').doc(user.uid).set({
+      'uid': user.uid,
+      'username': cleanName,
+      if (photoUrl != null) 'photoUrl': photoUrl,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
     await user.reload();
+
   }
 
   Future<String> uploadProfilePhoto(
@@ -129,6 +174,11 @@ class UserService {
       'photoProvider': 'cloudinary',
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    await _firestore.collection('public_profiles').doc(user.uid).set({
+      'uid': user.uid,
+      'photoUrl': url,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
     await user.reload();
     return url;
   }
@@ -141,6 +191,10 @@ class UserService {
     await _firestore.collection('users').doc(user.uid).set({
       'photoUrl': FieldValue.delete(),
       'photoProvider': FieldValue.delete(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await _firestore.collection('public_profiles').doc(user.uid).set({
+      'photoUrl': FieldValue.delete(),
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
     await user.reload();
@@ -164,4 +218,53 @@ class UserService {
 
   User _requireUser() => _auth.currentUser ?? (throw FirebaseAuthException(code: 'not-signed-in', message: 'Silakan login terlebih dahulu.'));
   String? _nonEmpty(dynamic value) => value is String && value.trim().isNotEmpty ? value.trim() : null;
+
+  Stream<String?> watchPublicPhotoUrl(String uid) {
+    final cleanUid = uid.trim();
+
+    if (cleanUid.isEmpty) {
+      return Stream.value(null);
+    }
+
+    return _firestore
+        .collection('public_profiles')
+        .doc(cleanUid)
+        .snapshots()
+        .map((doc) {
+      final photoUrl = doc.data()?['photoUrl']?.toString().trim();
+
+      return photoUrl != null && photoUrl.isNotEmpty
+          ? photoUrl
+          : null;
+    });
+  }
+
+  Future<void> _syncPublicProfile({
+    required String uid,
+    required String username,
+    String? photoUrl,
+  }) async {
+    final ref = _firestore.collection('public_profiles').doc(uid);
+    final snapshot = await ref.get();
+    final data = snapshot.data() ?? <String, dynamic>{};
+
+    final updates = <String, dynamic>{};
+
+    if (!snapshot.exists) {
+      updates['uid'] = uid;
+      updates['username'] = username;
+    } else if (_nonEmpty(data['username']) != username) {
+      updates['username'] = username;
+    }
+
+    if (photoUrl != null &&
+        _nonEmpty(data['photoUrl']) != photoUrl) {
+      updates['photoUrl'] = photoUrl;
+    }
+
+    if (updates.isNotEmpty) {
+      updates['updatedAt'] = FieldValue.serverTimestamp();
+      await ref.set(updates, SetOptions(merge: true));
+    }
+  }
 }

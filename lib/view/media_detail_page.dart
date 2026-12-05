@@ -13,7 +13,6 @@
   import '../repositories/media_feedback_repository.dart';
   import '../services/media_feedback_service.dart';
 
-  import 'detail_data.dart';
   import '../controllers/my_list_controller.dart';
   import '../models/media_model.dart';
   import '../repositories/my_list_repository.dart';
@@ -125,7 +124,6 @@
     // STATE
     // ----------------------------------------------------------
 
-    late final MediaDetail _detail; // fallback untuk progress My List
     final MediaDetailController _detailController = MediaDetailController();
     MediaDetailModel? _apiDetail;
     bool _detailLoading = true;
@@ -166,11 +164,11 @@
     bool get _hasProgress => _type != 'Film';
 
     int? get _totalEpisodes {
-      final local = _detail.episodes;
-      if (local != null && local > 0) return local;
+      final raw = _apiDetail?.information['Episodes'];
+      final match = RegExp(r'\d+').firstMatch(raw ?? '');
+      final total = int.tryParse(match?.group(0) ?? '');
 
-      final fromApi = int.tryParse(_apiDetail?.information['Episodes'] ?? '');
-      return (fromApi != null && fromApi > 0) ? fromApi : null;
+      return (total != null && total > 0) ? total : null;
     }
     int? get _airedEpisodes {
       final text = _apiDetail?.information['Next Episode'] ?? '';
@@ -186,7 +184,6 @@
     void initState() {
       super.initState();
 
-      _detail = detailFor(widget.media);
       _progressFocus.addListener(() {
         if (!_progressFocus.hasFocus && _editingProgress) _commitProgress();
       });
@@ -609,10 +606,14 @@
         ),
       );
 
+      final apiInfo = _apiDetail?.information ?? const <String, String>{};
       final metaParts = <String>[
-        if (media.releaseYear != null) media.releaseYear.toString(),
-        if (_detail.duration != null) _detail.duration!,
-        if (_detail.genres.isNotEmpty) _detail.genres.join(', '),
+        if (media.releaseYear != null)
+          media.releaseYear.toString(),
+        if (apiInfo['Duration']?.trim().isNotEmpty == true)
+          apiInfo['Duration']!,
+        if (apiInfo['Genres']?.trim().isNotEmpty == true)
+          apiInfo['Genres']!,
       ];
 
       final info = Column(
@@ -811,75 +812,89 @@
 
             const SizedBox(height: 16),
 
-            // SAVE
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOut,
-              child: FilledButton(
-                onPressed: (_loadingList || _saving) ? null : _saveToMyList,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _saved ? const Color(0xFF3FA35B) : blue,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(6),
+            
+            // SAVE & REMOVE
+            Row(
+              children: [
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                    child: FilledButton(
+                      onPressed: (_loadingList || _saving)
+                          ? null
+                          : _saveToMyList,
+                      style: FilledButton.styleFrom(
+                        backgroundColor:
+                            _saved ? const Color(0xFF3FA35B) : blue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          _saving
+                              ? 'Saving...'
+                              : (_saved ? 'Saved' : 'Save to My List'),
+                          key: ValueKey(_saving ? 'saving' : _saved),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Text(
-                    _saving
-                        ? 'Saving...'
-                        : (_saved ? 'Saved' : 'Save to My List'),
-                    key: ValueKey(_saving ? 'saving' : _saved),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+
+                if (_inList) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _saving ? null : _removeFromMyList,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color.fromARGB(255, 200, 34, 73),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      child: const Text(
+                        'Remove',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                ],
+              ],
             ),
-            if (_inList) ...[
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _saving ? null : _removeFromMyList,
-                child: const Text(
-                  'Remove from My List',
-                  style: TextStyle(color: Color(0xFFE57373)),
-                ),
-              ),
-            ],
           ],
         ),
       );
     }
+
 
     Widget _buildProgressControl() {
       final max = _maxEpisodes;
 
       return Padding(
         padding: const EdgeInsets.only(top: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-          children: [
-            const Text(
-              'Episodes watched',
-              style: TextStyle(color: mutedText, fontSize: 12),
-            ),
-            const SizedBox(width: 12),
-            _stepButton('-', () {
-              if (_progress > 0) {
-                setState(() {
-                  _progress--;
-                  _saved = false;
-                });
-              }
-            }),
-            SizedBox(
-              width: 96,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isNarrow = constraints.maxWidth < 340;
+
+            final progressInput = SizedBox(
+              width: isNarrow ? 90 : 110,
               child: Center(
                 child: _editingProgress
                     ? TextField(
@@ -888,19 +903,26 @@
                         keyboardType: TextInputType.number,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
-                          // langsung dibatasi saat mengetik (99 -> total episode)
-                          TextInputFormatter.withFunction((oldValue, newValue) {
-                            final limit = _maxEpisodes;
-                            final n = int.tryParse(newValue.text);
-                            if (limit == null || n == null || n <= limit) {
-                              return newValue;
-                            }
-                            final t = '$limit';
-                            return TextEditingValue(
-                              text: t,
-                              selection: TextSelection.collapsed(offset: t.length),
-                            );
-                          }),
+                          TextInputFormatter.withFunction(
+                            (oldValue, newValue) {
+                              final limit = _maxEpisodes;
+                              final n = int.tryParse(newValue.text);
+
+                              if (limit == null ||
+                                  n == null ||
+                                  n <= limit) {
+                                return newValue;
+                              }
+
+                              final t = '$limit';
+                              return TextEditingValue(
+                                text: t,
+                                selection: TextSelection.collapsed(
+                                  offset: t.length,
+                                ),
+                              );
+                            },
+                          ),
                         ],
                         textAlign: TextAlign.center,
                         onSubmitted: (_) => _commitProgress(),
@@ -923,7 +945,9 @@
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(6),
-                            borderSide: BorderSide(color: borderColor),
+                            borderSide: const BorderSide(
+                              color: Color.fromARGB(255, 193, 193, 198),
+                            ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(6),
@@ -946,49 +970,105 @@
                                 bottom: BorderSide(color: borderColor),
                               ),
                             ),
-                            child: Text(
-                              max == null ? '$_progress' : '$_progress / $max',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                max == null
+                                    ? '$_progress'
+                                    : '$_progress / $max',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
               ),
-            ),
-            _stepButton('+', () {
-              if (max == null || _progress < max) {
-                setState(() {
-                  _progress++;
-                  _saved = false;
-                });
-              }
-            }),
-          ],
-        ),
-            if (_maxIsAiredOnly)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(
-                  'Masih tayang, batasnya episode yang sudah tayang.',
-                  style: TextStyle(color: mutedText, fontSize: 11),
-                ),
-              ),
-          ],
+            );
+
+            final controls = Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _stepButton('-', () {
+                  if (_progress > 0) {
+                    setState(() {
+                      _progress--;
+                      _saved = false;
+                    });
+                  }
+                }),
+                progressInput,
+                _stepButton('+', () {
+                  if (max == null || _progress < max) {
+                    setState(() {
+                      _progress++;
+                      _saved = false;
+                    });
+                  }
+                }),
+              ],
+            );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isNarrow) ...[
+                  const Text(
+                    'Episodes watched',
+                    style: TextStyle(
+                      color: mutedText,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  controls,
+                ] else
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      const Text(
+                        'Episodes watched',
+                        style: TextStyle(
+                          color: mutedText,
+                          fontSize: 12,
+                        ),
+                      ),
+                      controls,
+                    ],
+                  ),
+
+                if (_maxIsAiredOnly)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Masih tayang, batasnya episode yang sudah tayang.',
+                      style: TextStyle(
+                        color: mutedText,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       );
     }
 
     Widget _stepButton(String text, VoidCallback onTap) {
       return Material(
-        color: cardColor,
+        color: const Color.fromARGB(255, 172, 172, 177),
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
-          hoverColor: const Color(0x224A6FC3),
+          hoverColor: const Color.fromARGB(154, 227, 228, 232),
           onTap: onTap,
           child: Container(
             width: 34,
@@ -1176,7 +1256,7 @@
       );
     }
 
-    Widget _avatar(String name, {double size = 38}) {
+    Widget _initialAvatar(String name, {double size = 38}) {
       return Container(
         width: size,
         height: size,
@@ -1196,26 +1276,78 @@
       );
     }
 
+    Widget _avatar(
+      String name, {
+      double size = 38,
+      String? uid,
+    }) {
+      if (uid == null || uid.trim().isEmpty) {
+        return _initialAvatar(name, size: size);
+      }
+
+      return StreamBuilder<String?>(
+        stream: _photoStreamFor(uid),
+        builder: (context, snapshot) {
+          final url = snapshot.data?.trim();
+
+          if (url == null || url.isEmpty) {
+            return _initialAvatar(name, size: size);
+          }
+
+          return ClipOval(
+            child: CachedNetworkImage(
+              imageUrl: url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              placeholder: (_, __) =>
+                  _initialAvatar(name, size: size),
+              errorWidget: (_, __, ___) =>
+                  _initialAvatar(name, size: size),
+            ),
+          );
+        },
+      );
+    }
+
     // ----------------------------------------------------------
     // TAB 1: OVERVIEW
     // ----------------------------------------------------------
 
+    
     Widget _buildOverview(bool wide) {
       final detail = _apiDetail;
-      final synopsis = (detail?.synopsis?.trim().isNotEmpty == true)
-          ? detail!.synopsis!.replaceAll(RegExp(r'<[^>]*>'), '').trim()
-          : (widget.media.overview?.trim().isNotEmpty == true
-              ? widget.media.overview!.trim() : 'Sinopsis belum tersedia.');
-      final rows = detail?.information.entries.toList() ?? <MapEntry<String, String>>[];
+
+      final apiSynopsis = detail?.synopsis?.trim() ?? '';
+      final catalogSynopsis = widget.media.overview?.trim() ?? '';
+
+      final synopsis = apiSynopsis.isNotEmpty
+          ? apiSynopsis.replaceAll(RegExp(r'<[^>]*>'), '').trim()
+          : catalogSynopsis.isNotEmpty
+              ? catalogSynopsis
+              : 'Sinopsis belum tersedia.';
+
+      final rows = detail?.information.entries.toList() ??
+          <MapEntry<String, String>>[];
+
+      // Gunakan metadata katalog hanya jika API detail tidak
+      // menyediakan informasi apa pun.
       if (rows.isEmpty) {
         rows.add(MapEntry('Type', _type));
+
         if (widget.media.releaseYear != null) {
-          rows.add(MapEntry('Year', widget.media.releaseYear.toString()));
+          rows.add(
+            MapEntry('Year', widget.media.releaseYear.toString()),
+          );
         }
+
         if (widget.media.genres.isNotEmpty) {
-          rows.add(MapEntry('Genres', widget.media.genres.join(', ')));
+          rows.add(
+            MapEntry('Genres', widget.media.genres.join(', ')),
+          );
         }
       }
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1224,29 +1356,78 @@
             const SizedBox(height: 16),
           ],
 
-          _card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _label('Synopsis'), const SizedBox(height: 10),
-            Text(synopsis, style: const TextStyle(color: softText, fontSize: 15, height: 1.6)),
-          ])),
+          _card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _label('Synopsis'),
+                const SizedBox(height: 10),
+                Text(
+                  synopsis,
+                  style: const TextStyle(
+                    color: softText,
+                    fontSize: 15,
+                    height: 1.6,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           const SizedBox(height: 16),
-          _card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [_label('Information'), const Spacer(),
-              if (_detailLoading) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-            ]),
-            if (_detailError != null && rows.isEmpty) ...[
-              const SizedBox(height: 10),
-              Text('Informasi detail belum dapat dimuat. ${_detailError!}', style: const TextStyle(color: mutedText, fontSize: 13)),
-              const SizedBox(height: 8),
-              TextButton(onPressed: () { setState(() => _detailLoading = true); _loadApiDetail(); }, child: const Text('Coba lagi')),
-            ] else ...[
-              const SizedBox(height: 10),
-              for (int i = 0; i < rows.length; i++)
-                _infoRow(rows[i].key, rows[i].value, last: i == rows.length - 1),
-            ],
-          ])),
+
+          _card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _label('Information'),
+                    const Spacer(),
+                    if (_detailLoading)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                        ),
+                      ),
+                  ],
+                ),
+
+                if (_detailError != null && detail == null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Informasi detail gagal dimuat: $_detailError',
+                    style: const TextStyle(
+                      color: mutedText,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _detailLoading = true);
+                      _loadApiDetail();
+                    },
+                    child: const Text('Coba lagi'),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 10),
+                  for (int i = 0; i < rows.length; i++)
+                    _infoRow(
+                      rows[i].key,
+                      rows[i].value,
+                      last: i == rows.length - 1,
+                    ),
+                ],
+              ],
+            ),
+          ),
         ],
       );
     }
+
 
     Widget _buildTrailer(String videoId) {
       return _card(
@@ -1717,7 +1898,10 @@
             children: [
               Row(
                 children: [
-                  _avatar(r.user),
+                  _avatar(
+                    r.user,
+                    uid: r.uid,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -2100,7 +2284,11 @@
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _avatar(c.user, size: small ? 30 : 38),
+          _avatar(
+            c.user,
+            size: small ? 30 : 38,
+            uid: c.uid,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -2144,5 +2332,15 @@
       );
     }
 
+    final UserService _profileService = UserService();
+    final Map<String, Stream<String?>> _photoStreams = {};
 
+    Stream<String?> _photoStreamFor(String uid) {
+      return _photoStreams.putIfAbsent(
+        uid,
+        () => _profileService
+            .watchPublicPhotoUrl(uid)
+            .asBroadcastStream(),
+      );
+    }
   }

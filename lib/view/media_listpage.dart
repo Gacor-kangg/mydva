@@ -110,44 +110,64 @@ class _MediaListPageState extends State<MediaListPage> {
 
             const SizedBox(height: 14),
 
+            
+
             // DROPDOWNS
             Row(
               children: [
                 // MEDIA TYPE
                 Expanded(
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey(_controller.selectedType),
-                    initialValue: _controller.selectedType,
-                    dropdownColor: const Color(0xFF202020),
-                    style: const TextStyle(color: Colors.white),
-
-                    decoration: const InputDecoration(
-                      labelText: 'Media Type',
-                      labelStyle: TextStyle(color: Colors.grey),
-                      filled: true,
-                      fillColor: Color(0xFF202020),
-                      border: OutlineInputBorder(),
+                  child: PopupMenuButton<String>(
+                    tooltip: 'Media Type',
+                    color: const Color(0xFF202020),
+                    offset: const Offset(0, 48),
+                    constraints: const BoxConstraints(
+                      minWidth: 150,
+                      maxWidth: 250,
                     ),
-
-                    items: const [
-                      DropdownMenuItem(value: 'Film', child: Text('Film')),
-                      DropdownMenuItem(value: 'Series', child: Text('Series')),
-                      DropdownMenuItem(value: 'Anime', child: Text('Anime')),
-                      DropdownMenuItem(
-                        value: 'J-Drama',
-                        child: Text('J-Drama'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'K-Drama',
-                        child: Text('K-Drama'),
-                      ),
-                    ],
-
-                    onChanged: (value) {
-                      if (value != null) {
-                        _controller.loadMedia(value);
-                      }
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: const BorderSide(color: Color(0xFF404040)),
+                    ),
+                    onSelected: (value) {
+                      _controller.loadMedia(value);
                     },
+                    itemBuilder: (context) => [
+                      for (final type in [
+                        'Film',
+                        'Series',
+                        'Anime',
+                        'J-Drama',
+                        'K-Drama',
+                      ])
+                        PopupMenuItem<String>(
+                          value: type,
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 24,
+                                child: _controller.selectedType == type
+                                    ? const Icon(
+                                        Icons.check,
+                                        size: 16,
+                                      )
+                                    : null,
+                              ),
+                              Text(
+                                type,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: _dropdownField(
+                      'Media Type',
+                      _controller.selectedType,
+                    ),
                   ),
                 ),
 
@@ -155,35 +175,56 @@ class _MediaListPageState extends State<MediaListPage> {
 
                 // SORT
                 Expanded(
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey(_controller.selectedSort),
-                    initialValue: _controller.selectedSort,
-                    dropdownColor: const Color(0xFF202020),
-                    style: const TextStyle(color: Colors.white),
-
-                    decoration: const InputDecoration(
-                      labelText: 'Sort By',
-                      labelStyle: TextStyle(color: Colors.grey),
-                      filled: true,
-                      fillColor: Color(0xFF202020),
-                      border: OutlineInputBorder(),
+                  child: PopupMenuButton<String>(
+                    tooltip: 'Sort By',
+                    color: const Color(0xFF202020),
+                    offset: const Offset(0, 48),
+                    constraints: const BoxConstraints(
+                      minWidth: 150,
+                      maxWidth: 250,
                     ),
-
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'Popular',
-                        child: Text('Popular'),
-                      ),
-                      DropdownMenuItem(value: 'Newest', child: Text('Newest')),
-                      DropdownMenuItem(value: 'Oldest', child: Text('Oldest')),
-                      DropdownMenuItem(value: 'A-Z', child: Text('A-Z')),
-                    ],
-
-                    onChanged: (value) {
-                      if (value != null) {
-                        _controller.setSort(value);
-                      }
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: const BorderSide(color: Color(0xFF404040)),
+                    ),
+                    onSelected: (value) {
+                      _controller.setSort(value);
                     },
+                    itemBuilder: (context) => [
+                      for (final sort in [
+                        'Popular',
+                        'Newest',
+                        'Oldest',
+                        'A-Z',
+                      ])
+                        PopupMenuItem<String>(
+                          value: sort,
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 24,
+                                child: _controller.selectedSort == sort
+                                    ? const Icon(
+                                        Icons.check,
+                                        size: 16,
+                                      )
+                                    : null,
+                              ),
+                              Text(
+                                sort,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: _dropdownField(
+                      'Sort By',
+                      _controller.selectedSort,
+                    ),
                   ),
                 ),
               ],
@@ -193,6 +234,8 @@ class _MediaListPageState extends State<MediaListPage> {
 
             // MEDIA LIST
             Expanded(child: _buildMediaContent(mediaList)),
+
+
           ],
         ),
       ),
@@ -376,4 +419,52 @@ class _MediaListPageState extends State<MediaListPage> {
       ),
     );
   }
+
+  Widget _dropdownField(String label, String value) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 8,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF202020),
+          border: Border.all(color: const Color(0xFF777777)),
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_drop_down,
+              color: Colors.grey,
+            ),
+          ],
+        ),
+      );
+    }
 }

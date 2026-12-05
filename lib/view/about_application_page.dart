@@ -36,6 +36,8 @@ class AboutApplicationPage extends StatelessWidget {
       deskripsi:
           'I for insyaalllah.',
       foto: 'assets/members/maksima.jpg',
+      github: 'MaksInsss',
+      instagram: '_insssan',
     ),
     _Member(
       nama: 'Najwan Fairuz Z',
