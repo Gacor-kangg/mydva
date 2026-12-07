@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:firebase_auth/firebase_auth.dart';
 import '../repositories/auth_repository.dart';
 
@@ -56,7 +57,8 @@ class AuthController {
         return 'Login Google dibatalkan.';
       }
       return _messageFor(error);
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('Google sign-in error: $e\n$st');
       return 'Login Google gagal. Periksa koneksi dan konfigurasi Firebase.';
     }
   }

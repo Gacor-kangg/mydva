@@ -1,4 +1,3 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -13,7 +12,7 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver {
   static const Color bg = Color(0xFF0B0B0C);
   static const Color panel = Color(0xFF151516);
   static const Color border = Color(0xFF2A2A2D);
@@ -29,9 +28,31 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _loading = true;
   bool _saving = false;
   String? _photoUrl;
+  String? _loadedEmail;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshEmail();
+  }
+
+  /// Dipanggil saat kembali ke aplikasi: ambil email terbaru dari server dan
+  /// perbarui kolom email bila email akun sudah berganti.
+  Future<void> _refreshEmail() async {
+    final result = await _service.refreshCurrentUser();
+    final email = FirebaseAuth.instance.currentUser?.email;
+    if (!mounted || email == null || email == _loadedEmail) return;
+    if (result.status == AccountRefreshStatus.sessionExpired) return;
+    _loadedEmail = email;
+    _email.text = email;
+    _message('Email berhasil diperbarui menjadi $email.');
+  }
 
   Future<void> _load() async {
     try {
@@ -40,6 +61,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _name.text = (data['username'] ?? '').toString();
       _bio.text = (data['bio'] ?? '').toString();
       _email.text = (data['email'] ?? '').toString();
+      _loadedEmail = _email.text;
       setState(() { _photoUrl = data['photoUrl']?.toString(); _loading = false; });
     } catch (e) { if (mounted) { setState(() => _loading = false); _message('Gagal memuat profil: $e'); } }
   }
@@ -93,6 +115,12 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _changeEmail() async {
     final newEmail = _email.text.trim();
     if (newEmail.isEmpty) { _message('Masukkan email baru.'); return; }
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(newEmail)) { _message('Format email tidak valid.'); return; }
+    final currentEmail = FirebaseAuth.instance.currentUser?.email?.trim().toLowerCase();
+    if (currentEmail != null && currentEmail == newEmail.toLowerCase()) {
+      _message('Email baru sama dengan email saat ini. Masukkan alamat email yang berbeda.');
+      return;
+    }
     final password = await showDialog<String>(context: context, builder: (ctx) {
       final controller = TextEditingController();
       return AlertDialog(backgroundColor: panel,
@@ -105,17 +133,37 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _saving = true);
     try {
       await _service.changeEmail(newEmail: newEmail, currentPassword: password);
-      if (mounted) _message('Link verifikasi telah dikirim ke $newEmail. Email akan berubah setelah diverifikasi.');
+      if (mounted) _message('Permintaan diproses. Jika $newEmail belum dipakai akun lain, link verifikasi akan dikirim ke sana (cek juga folder Spam). Email baru aktif setelah link dibuka.');
     } on FirebaseAuthException catch (e) {
-      if (mounted) _message(e.code == 'wrong-password' || e.code == 'invalid-credential' ? 'Password saat ini salah.' : (e.message ?? 'Gagal mengganti email.'));
+      if (mounted) _message(_emailErrorText(e));
     } catch (e) { if (mounted) _message('Gagal mengganti email: $e'); }
     finally { if (mounted) setState(() => _saving = false); }
+  }
+
+  String _emailErrorText(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Password saat ini salah.';
+      case 'email-already-in-use':
+        return 'Email tersebut sudah dipakai akun lain.';
+      case 'invalid-email':
+        return 'Format email tidak valid.';
+      case 'too-many-requests':
+        return 'Terlalu banyak percobaan. Coba lagi beberapa saat lagi.';
+      case 'network-request-failed':
+        return 'Koneksi bermasalah. Periksa internet Anda lalu coba lagi.';
+      case 'requires-recent-login':
+        return 'Sesi terlalu lama. Keluar lalu login ulang, kemudian coba lagi.';
+      default:
+        return e.message ?? 'Gagal mengganti email (${e.code}).';
+    }
   }
 
   void _message(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
 
   @override
-  void dispose() { _name.dispose(); _bio.dispose(); _email.dispose(); _password.dispose(); super.dispose(); }
+  void dispose() { WidgetsBinding.instance.removeObserver(this); _name.dispose(); _bio.dispose(); _email.dispose(); _password.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) => Scaffold(

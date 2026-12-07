@@ -1,0 +1,76 @@
+{
+  "project_info": {
+    "project_number": "916953063146",
+    "project_id": "mydva-923b9",
+    "storage_bucket": "mydva-923b9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:916953063146:android:8ebc3f282b311e5c030193",
+        "android_client_info": {
+          "package_name": "com.mydva.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "916953063146-8f9flt01dnbcv6hkbhpa5of7cqsj277r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mydva.app",
+            "certificate_hash": "26fe5523c7d9e644fa0f63d628d539e68d242df2"
+          }
+        },
+        {
+          "client_id": "916953063146-v0q5n2e2svjuu6sjqbk71voa2gc08n4p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrzlEtpyksq5InmjLUIdDArCWBXX6fx0U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "916953063146-v0q5n2e2svjuu6sjqbk71voa2gc08n4p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:916953063146:android:6b12345c94409e02030193",
+        "android_client_info": {
+          "package_name": "com.mydvan.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "916953063146-v0q5n2e2svjuu6sjqbk71voa2gc08n4p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrzlEtpyksq5InmjLUIdDArCWBXX6fx0U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "916953063146-v0q5n2e2svjuu6sjqbk71voa2gc08n4p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

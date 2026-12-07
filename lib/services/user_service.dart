@@ -2,14 +2,28 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
 import '../config/cloudinary_config.dart';
 
+/// Hasil penyegaran data akun setelah aplikasi kembali ke layar depan.
+enum AccountRefreshStatus { unchanged, emailChanged, sessionExpired }
+
+class AccountRefreshResult {
+  const AccountRefreshResult(this.status, {this.newEmail});
+  final AccountRefreshStatus status;
+
+  /// Email baru yang sedang menunggu verifikasi / baru saja terverifikasi.
+  final String? newEmail;
+}
+
 /// Membaca dan memperbarui profil pengguna pada Firebase Auth + Firestore.
 class UserService {
+  static const String _pendingEmailKey = 'pending_email_change';
+
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
   UserService({FirebaseAuth? auth, FirebaseFirestore? firestore})
@@ -211,9 +225,72 @@ class UserService {
     final credential = EmailAuthProvider.credential(email: user.email ?? '', password: currentPassword);
     await user.reauthenticateWithCredential(credential);
     await user.verifyBeforeUpdateEmail(email);
+    (await SharedPreferences.getInstance()).setString(_pendingEmailKey, email);
     await _firestore.collection('users').doc(user.uid).set({
       'pendingEmail': email, 'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+  }
+
+  static Future<AccountRefreshResult>? _refreshing;
+
+  /// Memuat ulang data akun dari server (mis. setelah email diverifikasi dari
+  /// link di inbox). Jika email berubah, dokumen `users` ikut disinkronkan.
+  /// Bila sesi sudah tidak valid, hasilnya `sessionExpired` (pemanggil yang
+  /// memutuskan cara menampilkannya sebelum keluar). Panggilan bersamaan
+  /// berbagi satu proses dan satu hasil.
+  Future<AccountRefreshResult> refreshCurrentUser() {
+    return _refreshing ??=
+        _doRefreshCurrentUser().whenComplete(() => _refreshing = null);
+  }
+
+  Future<AccountRefreshResult> _doRefreshCurrentUser() async {
+    const unchanged = AccountRefreshResult(AccountRefreshStatus.unchanged);
+    final before = _auth.currentUser;
+    if (before == null) return unchanged;
+    final oldEmail = before.email;
+    final prefs = await SharedPreferences.getInstance();
+
+    try {
+      await before.reload();
+      await _auth.currentUser?.getIdToken(true);
+    } on FirebaseAuthException catch (e) {
+      // Setelah email berganti, Firebase dapat mencabut token lama sehingga
+      // sesi tidak lagi valid dan pengguna perlu login ulang.
+      const invalidSession = {
+        'user-token-expired',
+        'invalid-user-token',
+        'user-not-found',
+        'user-disabled',
+      };
+      if (invalidSession.contains(e.code)) {
+        return AccountRefreshResult(
+          AccountRefreshStatus.sessionExpired,
+          newEmail: prefs.getString(_pendingEmailKey),
+        );
+      }
+      return unchanged;
+    } catch (_) {
+      return unchanged;
+    }
+
+    final fresh = _auth.currentUser;
+    final newEmail = fresh?.email;
+    if (fresh == null || newEmail == null || newEmail == oldEmail) {
+      return unchanged;
+    }
+
+    await prefs.remove(_pendingEmailKey);
+    try {
+      await _firestore.collection('users').doc(fresh.uid).set({
+        'email': newEmail,
+        'pendingEmail': FieldValue.delete(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {}
+    return AccountRefreshResult(
+      AccountRefreshStatus.emailChanged,
+      newEmail: newEmail,
+    );
   }
 
   User _requireUser() => _auth.currentUser ?? (throw FirebaseAuthException(code: 'not-signed-in', message: 'Silakan login terlebih dahulu.'));

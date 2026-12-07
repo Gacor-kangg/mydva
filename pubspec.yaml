@@ -18,6 +18,7 @@ dependencies:
   shared_preferences: ^2.3.2
   firebase_core: ^5.1.0
   firebase_auth: ^7.0.1
+  google_sign_in: ^7.0.0
   cloud_firestore: ^7.1.0
   shimmer: ^4.0.0
   image_picker: ^1.2.4
@@ -34,6 +35,15 @@ dev_dependencies:
     sdk: flutter
 
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/logo.png"
+  adaptive_icon_background: "#0B0B0C"
+  adaptive_icon_foreground: "assets/logo.png"
+  adaptive_icon_foreground_inset: 16
 
 flutter:
 

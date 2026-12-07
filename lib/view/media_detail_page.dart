@@ -1,3 +1,4 @@
+import 'dart:async';
   import 'package:flutter/material.dart';
   import 'package:flutter/services.dart';
   import 'package:photo_view/photo_view.dart';
@@ -184,12 +185,19 @@
     void initState() {
       super.initState();
 
-      _progressFocus.addListener(() {
-        if (!_progressFocus.hasFocus && _editingProgress) _commitProgress();
-      });
+      _progressFocus.addListener(_handleProgressFocus);
+
       _loadApiDetail();
       _loadMyList();
       _loadUsername();
+    }
+
+    void _handleProgressFocus() {
+      if (!mounted) return;
+
+      if (!_progressFocus.hasFocus && _editingProgress) {
+        _commitProgress();
+      }
     }
 
     Future<void> _loadApiDetail() async {
@@ -383,6 +391,8 @@
 
     @override
     void dispose() {
+      _progressFocus.removeListener(_handleProgressFocus);
+
       _reviewController.dispose();
       _commentController.dispose();
       _replyController.dispose();
@@ -1281,32 +1291,21 @@
       double size = 38,
       String? uid,
     }) {
-      if (uid == null || uid.trim().isEmpty) {
+      final cleanUid = uid?.trim() ?? '';
+      if (cleanUid.isEmpty) {
         return _initialAvatar(name, size: size);
       }
 
-      return StreamBuilder<String?>(
-        stream: _photoStreamFor(uid),
-        builder: (context, snapshot) {
-          final url = snapshot.data?.trim();
-
-          if (url == null || url.isEmpty) {
-            return _initialAvatar(name, size: size);
-          }
-
-          return ClipOval(
-            child: CachedNetworkImage(
-              imageUrl: url,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              placeholder: (_, __) =>
-                  _initialAvatar(name, size: size),
-              errorWidget: (_, __, ___) =>
-                  _initialAvatar(name, size: size),
-            ),
-          );
-        },
+      // Setiap avatar punya langganan sendiri (bukan stream broadcast yang
+      // dibagi), dan URL terakhir disimpan di _photoCache sehingga foto
+      // langsung tampil saat tab Review/Discussion dibuka kembali.
+      return _UserPhotoAvatar(
+        key: ValueKey('avatar-$cleanUid'),
+        uid: cleanUid,
+        size: size,
+        service: _profileService,
+        cache: _photoCache,
+        fallback: _initialAvatar(name, size: size),
       );
     }
 
@@ -1674,6 +1673,7 @@
           spoiler: _newReviewSpoiler,
           score: _myScore,
         );
+        if (!mounted) return;
         _reviewController.clear();
         if (mounted) setState(() => _newReviewSpoiler = false);
         if (mounted) _showMessage('Review berhasil dipublikasikan.');
@@ -1688,35 +1688,16 @@
       required String title,
       required String initialText,
     }) async {
-      final controller = TextEditingController(text: initialText);
+      // Controller dimiliki oleh _EditTextDialog (di-dispose oleh State-nya),
+      // sehingga aman saat animasi tutup dialog masih berjalan.
       final result = await showDialog<String>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: panelColor,
-          title: Text(title, style: const TextStyle(color: Colors.white)),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            minLines: 3,
-            maxLines: 8,
-            style: const TextStyle(color: Colors.white),
-            decoration: _inputDecoration('Tulis perubahan...'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, controller.text.trim()),
-              style: FilledButton.styleFrom(backgroundColor: blue),
-              child: const Text('Simpan'),
-            ),
-          ],
+        builder: (dialogContext) => _EditTextDialog(
+          title: title,
+          initialText: initialText,
+          decoration: _inputDecoration('Tulis perubahan...'),
         ),
       );
-      controller.dispose();
       if (result != null && result.trim().isEmpty) {
         _showMessage('Isi tidak boleh kosong.');
         return null;
@@ -1755,24 +1736,48 @@
     Widget _ownerMenu({
       required VoidCallback onEdit,
       required VoidCallback onDelete,
-    }) => PopupMenuButton<String>(
-      tooltip: 'Kelola',
-      color: cardColor,
-      icon: const Icon(Icons.more_vert, color: mutedText, size: 20),
-      onSelected: (value) {
-        if (value == 'edit') onEdit();
-        if (value == 'delete') onDelete();
-      },
-      itemBuilder: (context) => const [
-        PopupMenuItem(
-          value: 'edit',
-          child: Text('Edit', style: TextStyle(color: Colors.white)),
+    }) => SizedBox(
+      width: 32,
+      height: 32,
+      child: PopupMenuButton<String>(
+        tooltip: 'Kelola',
+        color: cardColor,
+        padding: EdgeInsets.zero,
+        iconSize: 20,
+        splashRadius: 18,
+        offset: const Offset(0, 34),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: borderColor),
         ),
-        PopupMenuItem(
-          value: 'delete',
-          child: Text('Hapus', style: TextStyle(color: Color(0xFFE57373))),
-        ),
-      ],
+        icon: const Icon(Icons.more_vert, color: mutedText, size: 20),
+        onSelected: (value) {
+          if (value == 'edit') onEdit();
+          if (value == 'delete') onDelete();
+        },
+        itemBuilder: (context) => const [
+          PopupMenuItem(
+            value: 'edit',
+            child: Row(
+              children: [
+                Icon(Icons.edit_outlined, size: 18, color: Colors.white70),
+                SizedBox(width: 10),
+                Text('Edit', style: TextStyle(color: Colors.white)),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: 'delete',
+            child: Row(
+              children: [
+                Icon(Icons.delete_outline, size: 18, color: Color(0xFFE57373)),
+                SizedBox(width: 10),
+                Text('Hapus', style: TextStyle(color: Color(0xFFE57373))),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
 
     Future<void> _editReview(_Review review) async {
@@ -2155,15 +2160,19 @@
     Future<void> _postComment() async {
       final text = _commentController.text.trim();
       final user = FirebaseAuth.instance.currentUser;
+
       if (text.isEmpty) {
         _showMessage('Komentar tidak boleh kosong.');
         return;
       }
+
       if (user == null) {
         _showMessage('Silakan login terlebih dahulu.');
         return;
       }
+
       setState(() => _feedbackBusy = true);
+
       try {
         await _feedback.addDiscussion(
           mediaKey: widget.media.mediaKey,
@@ -2171,12 +2180,19 @@
           username: _username,
           text: text,
         );
+
+        if (!mounted) return;
+
         _commentController.clear();
-        if (mounted) _showMessage('Diskusi berhasil dipublikasikan.');
+        _showMessage('Diskusi berhasil dipublikasikan.');
       } catch (e) {
-        if (mounted) _showMessage('Gagal menyimpan diskusi: $e');
+        if (mounted) {
+          _showMessage('Gagal menyimpan diskusi: $e');
+        }
       } finally {
-        if (mounted) setState(() => _feedbackBusy = false);
+        if (mounted) {
+          setState(() => _feedbackBusy = false);
+        }
       }
     }
     
@@ -2278,8 +2294,7 @@
         ),
       ),
     );
-
-
+    
     Widget _commentBody(_Comment c, {bool small = false}) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2295,28 +2310,44 @@
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      c.user,
-                      style: TextStyle(
-                        fontSize: small ? 14 : 15,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            c.user,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: small ? 14 : 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _formatDate(c.date),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: mutedText,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Text(
-                      _formatDate(c.date),
-                      style: const TextStyle(color: mutedText, fontSize: 12),
-                    ),
-                    const Spacer(),
-                    if (c.uid == _uid)
+                    if (c.uid == _uid) ...[
+                      const SizedBox(width: 4),
                       _ownerMenu(
                         onEdit: () => _editComment(c),
                         onDelete: () => _deleteComment(c),
                       ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   c.text,
                   style: const TextStyle(
@@ -2332,15 +2363,141 @@
       );
     }
 
-    final UserService _profileService = UserService();
-    final Map<String, Stream<String?>> _photoStreams = {};
 
-    Stream<String?> _photoStreamFor(String uid) {
-      return _photoStreams.putIfAbsent(
-        uid,
-        () => _profileService
-            .watchPublicPhotoUrl(uid)
-            .asBroadcastStream(),
-      );
+    final UserService _profileService = UserService();
+    final Map<String, String?> _photoCache = {};
+  }
+
+class _EditTextDialog extends StatefulWidget {
+  const _EditTextDialog({
+    required this.title,
+    required this.initialText,
+    required this.decoration,
+  });
+
+  final String title;
+  final String initialText;
+  final InputDecoration decoration;
+
+  @override
+  State<_EditTextDialog> createState() => _EditTextDialogState();
+}
+
+class _EditTextDialogState extends State<_EditTextDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: _MediaDetailPageState.panelColor,
+      title: Text(widget.title, style: const TextStyle(color: Colors.white)),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        minLines: 3,
+        maxLines: 8,
+        style: const TextStyle(color: Colors.white),
+        decoration: widget.decoration,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          style: FilledButton.styleFrom(
+            backgroundColor: _MediaDetailPageState.blue,
+          ),
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}
+
+class _UserPhotoAvatar extends StatefulWidget {
+  const _UserPhotoAvatar({
+    super.key,
+    required this.uid,
+    required this.size,
+    required this.service,
+    required this.cache,
+    required this.fallback,
+  });
+
+  final String uid;
+  final double size;
+  final UserService service;
+  final Map<String, String?> cache;
+  final Widget fallback;
+
+  @override
+  State<_UserPhotoAvatar> createState() => _UserPhotoAvatarState();
+}
+
+class _UserPhotoAvatarState extends State<_UserPhotoAvatar> {
+  StreamSubscription<String?>? _subscription;
+  String? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _url = widget.cache[widget.uid];
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(covariant _UserPhotoAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uid != widget.uid) {
+      _subscription?.cancel();
+      _url = widget.cache[widget.uid];
+      _listen();
     }
   }
+
+  void _listen() {
+    final uid = widget.uid;
+    _subscription = widget.service.watchPublicPhotoUrl(uid).listen(
+      (url) {
+        widget.cache[uid] = url;
+        if (mounted && uid == widget.uid) {
+          setState(() => _url = url);
+        }
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _url?.trim();
+    if (url == null || url.isEmpty) return widget.fallback;
+
+    return ClipOval(
+      child: CachedNetworkImage(
+        imageUrl: url,
+        width: widget.size,
+        height: widget.size,
+        fit: BoxFit.cover,
+        placeholder: (_, _) => widget.fallback,
+        errorWidget: (_, _, _) => widget.fallback,
+      ),
+    );
+  }
+}

@@ -1,0 +1,10 @@
+# Konfigurasi ikon aplikasi (dibaca otomatis oleh `dart run flutter_launcher_icons`).
+# Taruh file ini di folder root proyek, sejajar dengan pubspec.yaml.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/logo.png"
+  adaptive_icon_background: "#0B0B0C"
+  adaptive_icon_foreground: "assets/logo.png"
+  # Beri ruang di sekeliling logo agar tidak terpotong bentuk ikon di HP.
+  adaptive_icon_foreground_inset: 16
