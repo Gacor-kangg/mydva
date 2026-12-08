@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'package:flutter/material.dart';
 
 import '../models/media_model.dart';
+import '../repositories/anime_dedup.dart';
 import '../repositories/media_repository.dart';
 import 'app_colors.dart';
 import 'media_detail_page.dart';
@@ -145,6 +146,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   /// Gabungkan hasil semua kategori:
+  /// 0. buang judul TMDB/Kitsu yang sama dengan hasil AniList,
   /// 1. buang judul ganda (drama Korea/Jepang juga muncul di Series TMDB,
   ///    jadi label drama yang dipilih),
   /// 2. selang-seling antar kategori,
@@ -157,6 +159,20 @@ class _SearchPageState extends State<SearchPage> {
     required List<MediaModel> jdrama,
     required List<MediaModel> kdrama,
   }) {
+    // Anime yang sudah ada dari AniList adalah sumber utama. Judul yang sama
+    // dari TMDB (Film/Series/J-Drama/K-Drama) dan Kitsu tidak ditampilkan lagi.
+    final aniListIndex = AnimeDedup.buildIndex(anime);
+    bool isAniListDuplicate(MediaModel m) =>
+        AnimeDedup.matches(m, aniListIndex);
+
+    film = film.where((m) => !isAniListDuplicate(m)).toList();
+    series = series.where((m) => !isAniListDuplicate(m)).toList();
+    jdrama = jdrama.where((m) => !isAniListDuplicate(m)).toList();
+    kdrama = kdrama.where((m) => !isAniListDuplicate(m)).toList();
+    anime = anime
+        .where((m) => AnimeDedup.isAniList(m) || !isAniListDuplicate(m))
+        .toList();
+
     // urutan prioritas saat ada judul ganda
     final priority = [film, anime, jdrama, kdrama, series];
     final seenKeys = <String>{};

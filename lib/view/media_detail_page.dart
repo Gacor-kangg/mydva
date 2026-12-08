@@ -407,14 +407,32 @@ import 'dart:async';
     // HELPERS
     // ----------------------------------------------------------
     
+    // Rating/jumlah vote: pakai data detail dari API bila ada (selalu lengkap),
+    // jika tidak, pakai data dari daftar. Halaman yang dibuka dari My List
+    // hanya membawa metadata dasar, jadi data detail yang melengkapinya.
+    bool get _useDetailRating => _apiDetail?.rating != null;
+
+    double? get _ratingValue => _apiDetail?.rating ?? widget.media.rating;
+
+    int get _ratingScale =>
+        (_useDetailRating ? _apiDetail?.ratingScale : widget.media.ratingScale) ??
+        10;
+
+    String? get _ratingSource =>
+        _useDetailRating ? _apiDetail?.ratingSource : widget.media.ratingSource;
+
+    int get _voteCount {
+      final fromDetail = _apiDetail?.voteCount ?? 0;
+      final fromList = widget.media.voteCount ?? 0;
+      return fromDetail > fromList ? fromDetail : fromList;
+    }
+
     double? get _apiScore {
-      final rating = widget.media.rating;
+      final rating = _ratingValue;
 
       if (rating == null) return null;
 
-      final scale = widget.media.ratingScale ?? 10;
-
-      return (scale == 100 ? rating / 10 : rating).clamp(0.0, 10.0);
+      return (_ratingScale == 100 ? rating / 10 : rating).clamp(0.0, 10.0);
     }
 
 
@@ -480,7 +498,7 @@ import 'dart:async';
         media.getDisplayTitle(),
         'Kategori: ${media.mediaType}',
         if (_apiScore != null)
-          'Rating: ${_apiScore!.toStringAsFixed(1)}/10${media.ratingSource != null ? ' (${media.ratingSource})' : ''}',
+          'Rating: ${_apiScore!.toStringAsFixed(1)}/10${_ratingSource != null ? ' ($_ratingSource)' : ''}',
         if (media.overview?.trim().isNotEmpty == true)
           'Sinopsis: ${media.overview!.trim()}',
         if (media.imageUrl.trim().isNotEmpty)
@@ -702,8 +720,8 @@ import 'dart:async';
 
     Widget _buildScoreRow() {
       final score = _apiScore;
-      final source = widget.media.ratingSource ?? 'API';
-      final votes = widget.media.voteCount ?? 0;
+      final source = _ratingSource ?? 'API';
+      final votes = _voteCount;
 
       final formattedVotes = votes.toString().replaceAllMapped(
         RegExp(r'\B(?=(\d{3})+(?!\d))'),
@@ -736,8 +754,9 @@ import 'dart:async';
                     letterSpacing: 1.2,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
+                if (votes > 0) const SizedBox(height: 2),
+                if (votes > 0)
+                  Text(
                   '$formattedVotes ratings',
                   style: const TextStyle(
                     color: softText,

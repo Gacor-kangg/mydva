@@ -18,6 +18,11 @@ class MediaModel {
   final String mediaType;
   final String source;
 
+  /// Judul lain dari sumber yang sama (romaji, native, judul asli, sinonim).
+  /// Dipakai untuk mencocokkan judul yang sama antar-sumber saat menyaring
+  /// duplikat. Tidak ditampilkan dan tidak disimpan ke database.
+  final List<String> alternativeTitles;
+
   MediaModel({
     required this.title,
     required this.imageUrl,
@@ -32,7 +37,28 @@ class MediaModel {
     this.genres = const [],
     this.mediaType = 'Film',
     this.source = 'TMDB',
+    this.alternativeTitles = const [],
   });
+
+  /// Skor pada skala 0-10 (TMDB 0-10, AniList/Kitsu 0-100); -1 bila tanpa skor.
+  double get score10 {
+    final value = rating;
+    if (value == null) return -1;
+    return (ratingScale ?? 10) == 100 ? value / 10 : value;
+  }
+
+  /// Gabungkan [candidates] jadi daftar judul unik, tanpa yang kosong dan tanpa
+  /// yang sama dengan [main].
+  static List<String> _altTitles(String main, Iterable<Object?> candidates) {
+    final seen = <String>{main.trim().toLowerCase()};
+    final result = <String>[];
+    for (final c in candidates) {
+      final text = c?.toString().trim() ?? '';
+      if (text.isEmpty || text == 'null') continue;
+      if (seen.add(text.toLowerCase())) result.add(text);
+    }
+    return result;
+  }
 
   /// Kunci unik dan stabil untuk menyimpan judul ini di database.
   ///
@@ -85,9 +111,15 @@ class MediaModel {
     final posterPath = json['poster_path'];
     final rawRating = json['vote_average'];
 
+    final tmdbTitle = ((isMovie ? json['title'] : json['name']) ?? 'Untitled')
+        .toString();
+
     return MediaModel(
       externalId: json['id']?.toString(),
-      title: (isMovie ? json['title'] : json['name']) ?? 'Untitled',
+      title: tmdbTitle,
+      alternativeTitles: _altTitles(tmdbTitle, [
+        isMovie ? json['original_title'] : json['original_name'],
+      ]),
       imageUrl: posterPath != null
           ? 'https://image.tmdb.org/t/p/w500$posterPath'
           : '',
@@ -126,10 +158,17 @@ class MediaModel {
 
     final rawRating = json['averageScore'];
     final rawGenres = json['genres'];
+    final rawSynonyms = json['synonyms'];
 
     return MediaModel(
       externalId: json['id']?.toString(),
       title: title.toString(),
+      alternativeTitles: _altTitles(title.toString(), [
+        titleData['romaji'],
+        titleData['english'],
+        titleData['native'],
+        if (rawSynonyms is List) ...rawSynonyms,
+      ]),
       imageUrl: (coverData['large'] ?? '').toString(),
       genre: 'Anime',
       mediaType: 'Anime',
@@ -141,7 +180,7 @@ class MediaModel {
       rating: rawRating is num ? rawRating.toDouble() : null,
       ratingScale: 100,
       ratingSource: 'AniList',
-      voteCount: _parseAniListVoteCount(json['stats']),
+      voteCount: parseAniListVoteCount(json['stats']),
       genres: rawGenres is List
           ? rawGenres.map((item) => item.toString()).toList()
           : const [],
@@ -170,10 +209,16 @@ class MediaModel {
         'Untitled';
 
     final startDate = attributes['startDate'];
+    final abbreviated = attributes['abbreviatedTitles'];
 
     return MediaModel(
       externalId: json['id']?.toString(),
       title: title.toString(),
+      alternativeTitles: _altTitles(title.toString(), [
+        attributes['canonicalTitle'],
+        ...titles.values,
+        if (abbreviated is List) ...abbreviated,
+      ]),
       imageUrl: _kitsuPoster(poster),
       genre: 'Anime',
       mediaType: 'Anime',
@@ -189,7 +234,7 @@ class MediaModel {
           : null,
       ratingScale: 100,
       ratingSource: 'Kitsu',
-      voteCount: _parseKitsuVoteCount(attributes['ratingFrequencies']),
+      voteCount: parseKitsuVoteCount(attributes['ratingFrequencies']),
       genres: rawGenres is List
           ? rawGenres
                 .map((item) {
@@ -267,7 +312,7 @@ class MediaModel {
     return '$value/${ratingScale ?? 10}';
   }
 
-  static int _parseAniListVoteCount(dynamic stats) {
+  static int parseAniListVoteCount(dynamic stats) {
     if (stats is! Map<String, dynamic>) return 0;
 
     final distribution = stats['scoreDistribution'];
@@ -283,7 +328,7 @@ class MediaModel {
     });
   }
 
-  static int _parseKitsuVoteCount(dynamic frequencies) {
+  static int parseKitsuVoteCount(dynamic frequencies) {
     if (frequencies is! Map) return 0;
 
     return frequencies.values.fold<int>(0, (total, value) {

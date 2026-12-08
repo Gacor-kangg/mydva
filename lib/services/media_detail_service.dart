@@ -101,11 +101,21 @@ class MediaDetailService {
         if (data['original_language'] != null) 'Original Language': data['original_language'].toString().toUpperCase(),
         if (data['adult'] != null) 'Adult': data['adult'] == true ? 'Yes' : 'No',
       };
+      final tmdbVotes = data['vote_count'] is num
+          ? (data['vote_count'] as num).toInt()
+          : 0;
+      final tmdbAverage = data['vote_average'];
       return MediaDetailModel(
         synopsis: data['overview']?.toString(),
         trailerKey: _pickTrailerKey(data['videos']),
         information: info,
         cast: cast,
+        rating: tmdbAverage is num && tmdbVotes > 0
+            ? tmdbAverage.toDouble()
+            : null,
+        ratingScale: 10,
+        ratingSource: 'TMDB',
+        voteCount: tmdbVotes,
       );
     } on DioException catch (e) {
       throw ApiException.fromDio(e, source: 'TMDB');
@@ -120,6 +130,7 @@ class MediaDetailService {
       startDate { year month day } endDate { year month day }
       nextAiringEpisode { episode airingAt }
       duration source genres averageScore
+      stats { scoreDistribution { score amount } }
       trailer { id site }
       studios { nodes { name } }
       tags { name rank }
@@ -182,11 +193,16 @@ class MediaDetailService {
       if (trailer is Map && trailer['site'] == 'youtube') {
         trailerKey = trailer['id']?.toString();
       }
+      final aniScore = data['averageScore'];
       return MediaDetailModel(
         synopsis: synopsis,
         trailerKey: trailerKey,
         information: info,
         cast: cast,
+        rating: aniScore is num ? aniScore.toDouble() : null,
+        ratingScale: 100,
+        ratingSource: 'AniList',
+        voteCount: MediaModel.parseAniListVoteCount(data['stats']),
       );
     } on DioException catch (e) {
       throw ApiException.fromDio(e, source: 'AniList');
@@ -211,10 +227,17 @@ class MediaDetailService {
       final originalSynopsis = a['synopsis']?.toString();
       final synopsis = await _translateSynopsis(originalSynopsis);
       final yt = a['youtubeVideoId']?.toString();
+      final kitsuRaw = a['averageRating'];
+      final kitsuScore =
+          kitsuRaw is num ? kitsuRaw.toDouble() : double.tryParse('$kitsuRaw');
       return MediaDetailModel(
         synopsis: synopsis,
         trailerKey: (yt != null && yt.isNotEmpty) ? yt : null,
         information: info,
+        rating: kitsuScore,
+        ratingScale: 100,
+        ratingSource: 'Kitsu',
+        voteCount: MediaModel.parseKitsuVoteCount(a['ratingFrequencies']),
       );
     } on DioException catch (e) {
       throw ApiException.fromDio(e, source: 'Kitsu');

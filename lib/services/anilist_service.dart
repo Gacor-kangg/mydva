@@ -63,6 +63,67 @@ class AnilistService {
     );
   }
 
+  /// Anime yang tayang pada [season] [seasonYear] (mis. FALL 2026), yang sudah
+  /// mulai tayang, diurutkan dari tanggal mulai terbaru.
+  Future<List<MediaModel>> getSeasonalAnime({
+    required String season,
+    required int seasonYear,
+    int page = 1,
+    int perPage = 50,
+  }) async {
+    const query = r'''
+      query ($season: MediaSeason, $seasonYear: Int, $page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+          media(
+            type: ANIME
+            season: $season
+            seasonYear: $seasonYear
+            sort: START_DATE_DESC
+            isAdult: false
+            status_not: NOT_YET_RELEASED
+            format_in: [TV, TV_SHORT, MOVIE, ONA, OVA]
+          ) {
+            id
+            title {
+              romaji
+              english
+              native
+            }
+            coverImage {
+              extraLarge
+              large
+            }
+            synonyms
+            description(asHtml: false)
+            genres
+            averageScore
+            stats {
+              scoreDistribution {
+                score
+                amount
+              }
+            }
+            episodes
+            format
+            startDate {
+              year
+            }
+          }
+        }
+      }
+    ''';
+
+    return _fetchAnime(
+      query: query,
+      variables: {
+        'season': season,
+        'seasonYear': seasonYear,
+        'page': page,
+        'perPage': perPage,
+      },
+    );
+  }
+
   Future<List<MediaModel>> searchAnime(
     String keyword, {
     int page = 1,
@@ -91,9 +152,16 @@ class AnilistService {
               extraLarge
               large
             }
+            synonyms
             description(asHtml: false)
             genres
             averageScore
+            stats {
+              scoreDistribution {
+                score
+                amount
+              }
+            }
             episodes
             format
             startDate {

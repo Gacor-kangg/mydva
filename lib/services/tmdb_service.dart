@@ -86,9 +86,12 @@ class TmdbService {
   // J-DRAMA & K-DRAMA
   // =========================
 
+  /// [airedFrom]/[airedTo]: batasi tanggal tayang pertama (untuk "musim ini").
   Future<List<MediaModel>> getJDrama({
     int page = 1,
     String sortBy = sortPopular,
+    DateTime? airedFrom,
+    DateTime? airedTo,
   }) {
     return _discoverDrama(
       countryCode: japanCode,
@@ -97,12 +100,16 @@ class TmdbService {
       page: page,
       sortBy: sortBy,
       excludeAnimation: true, // anime sudah punya kategori sendiri
+      airedFrom: airedFrom,
+      airedTo: airedTo,
     );
   }
 
   Future<List<MediaModel>> getKDrama({
     int page = 1,
     String sortBy = sortPopular,
+    DateTime? airedFrom,
+    DateTime? airedTo,
   }) {
     return _discoverDrama(
       countryCode: koreaCode,
@@ -111,6 +118,8 @@ class TmdbService {
       page: page,
       sortBy: sortBy,
       excludeAnimation: true,
+      airedFrom: airedFrom,
+      airedTo: airedTo,
     );
   }
 
@@ -151,9 +160,14 @@ class TmdbService {
     required int page,
     required String sortBy,
     required bool excludeAnimation,
+    DateTime? airedFrom,
+    DateTime? airedTo,
   }) {
     final isNewest = sortBy == sortNewest;
-    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final now = DateTime.now();
+    // Batas akhir tidak boleh melewati hari ini (hanya yang sudah tayang).
+    final upperBound = airedTo != null && airedTo.isBefore(now) ? airedTo : now;
+    final today = upperBound.toIso8601String().substring(0, 10);
 
     return _getList(
       endpoint: '/discover/tv',
@@ -169,6 +183,8 @@ class TmdbService {
         'include_null_first_air_dates': 'false',
         // Untuk "terbaru": hanya yang sudah tayang dan punya sedikit suara,
         // supaya bukan judul kosong/tidak dikenal.
+        if (airedFrom != null)
+          'first_air_date.gte': airedFrom.toIso8601String().substring(0, 10),
         if (isNewest) 'first_air_date.lte': today,
         if (isNewest) 'vote_count.gte': '3',
       },

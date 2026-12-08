@@ -193,6 +193,7 @@ class _MediaListPageState extends State<MediaListPage> {
                     itemBuilder: (context) => [
                       for (final sort in [
                         'Popular',
+                        'Top Rated',
                         'Newest',
                         'Oldest',
                         'A-Z',
@@ -229,6 +230,28 @@ class _MediaListPageState extends State<MediaListPage> {
                 ),
               ],
             ),
+
+            if (_controller.seasonLabel != null) ...[
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.calendar_month_rounded,
+                    size: 16,
+                    color: Color(0xFF9DBEFF),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Tayang musim ini · ${_controller.seasonLabel}',
+                    style: const TextStyle(
+                      color: Color(0xFF9DBEFF),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ],
 
             const SizedBox(height: 20),
 

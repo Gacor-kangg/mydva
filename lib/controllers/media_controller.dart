@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/media_model.dart';
+import '../models/media_season.dart';
 import '../repositories/media_repository.dart';
 import '../services/api_exception.dart';
 import 'dart:async';
@@ -28,6 +29,13 @@ class MediaController extends ChangeNotifier {
   String _searchQuery = '';
   String _selectedSort = 'Popular';
 
+  /// True bila daftar yang tampil adalah hasil filter "musim ini".
+  bool _listIsSeasonal = false;
+
+  /// Jenis media yang tayang per musim. Sort "Newest" pada jenis ini hanya
+  /// menampilkan judul yang tayang pada musim berjalan.
+  static const Set<String> seasonalTypes = {'Anime', 'J-Drama', 'K-Drama'};
+
   int _requestId = 0;
   bool _resultsFromApiSearch = false;
   Timer? _searchDebounce;
@@ -45,6 +53,14 @@ class MediaController extends ChangeNotifier {
   String get selectedSort => _selectedSort;
 
   bool get hasError => _errorMessage != null;
+
+  /// Label musim yang sedang ditampilkan (mis. "Fall 2026"), atau null bila
+  /// daftar bukan hasil filter musim.
+  String? get seasonLabel =>
+      _listIsSeasonal ? MediaSeason.current().label : null;
+
+  bool get _wantsSeasonal =>
+      _selectedSort == 'Newest' && seasonalTypes.contains(_selectedType);
 
   List<MediaModel> get filteredMedia {
     final query = _searchQuery.toLowerCase();
@@ -64,9 +80,12 @@ class MediaController extends ChangeNotifier {
         break;
 
       case 'Newest':
-        result.sort(
-          (a, b) => (b.releaseYear ?? 0).compareTo(a.releaseYear ?? 0),
-        );
+        // Daftar musim ini sudah diurutkan dari tanggal tayang terbaru oleh API.
+        if (!_listIsSeasonal) {
+          result.sort(
+            (a, b) => (b.releaseYear ?? 0).compareTo(a.releaseYear ?? 0),
+          );
+        }
         break;
 
       case 'Oldest':
@@ -75,9 +94,21 @@ class MediaController extends ChangeNotifier {
         );
         break;
 
+      case 'Top Rated':
+        // Murni berdasarkan skor tertinggi (tanpa memandang popularitas).
+        // Skor dinormalisasi ke skala 0-10 karena TMDB 0-10, AniList/Kitsu
+        // 0-100. Tanpa skor ditaruh paling bawah; skor sama -> jumlah vote.
+        result.sort((a, b) {
+          final byScore = b.score10.compareTo(a.score10);
+          if (byScore != 0) return byScore;
+          return (b.voteCount ?? 0).compareTo(a.voteCount ?? 0);
+        });
+        break;
+
       case 'Popular':
       default:
-        result.sort((a, b) => (b.rating ?? 0).compareTo(a.rating ?? 0));
+        // Ikuti urutan dari penyedia API (popularitas/trending/jumlah
+        // pengguna), tidak diurutkan ulang di aplikasi.
         break;
     }
 
@@ -95,6 +126,8 @@ class MediaController extends ChangeNotifier {
 
     _selectedType = type;
     _resultsFromApiSearch = false;
+    _listIsSeasonal = false;
+    final seasonal = _wantsSeasonal;
 
     final currentRequest = ++_requestId;
 
@@ -117,15 +150,21 @@ class MediaController extends ChangeNotifier {
           break;
 
         case 'Anime':
-          result = await _repository.getAnime();
+          result = seasonal
+              ? await _repository.getAnimeThisSeason()
+              : await _repository.getAnime();
           break;
 
         case 'J-Drama':
-          result = await _repository.getJDrama();
+          result = seasonal
+              ? await _repository.getJDrama(season: MediaSeason.current())
+              : await _repository.getJDrama();
           break;
 
         case 'K-Drama':
-          result = await _repository.getKDrama();
+          result = seasonal
+              ? await _repository.getKDrama(season: MediaSeason.current())
+              : await _repository.getKDrama();
           break;
 
         default:
@@ -135,6 +174,7 @@ class MediaController extends ChangeNotifier {
       if (currentRequest != _requestId) return;
 
       _mediaList = result;
+      _listIsSeasonal = seasonal;
       _errorMessage = null;
     } on ApiException catch (error) {
       if (currentRequest != _requestId) return;
@@ -178,6 +218,7 @@ class MediaController extends ChangeNotifier {
     _isLoading = true;
     _errorMessage = null;
     _mediaList = [];
+    _listIsSeasonal = false;
 
     notifyListeners();
 
@@ -233,7 +274,21 @@ class MediaController extends ChangeNotifier {
 
 
   void setSort(String sort) {
+    if (sort == _selectedSort) return;
+
+    final wasNewest = _selectedSort == 'Newest';
     _selectedSort = sort;
+
+    // "Newest" pada Anime/J-Drama/K-Drama memuat daftar musim ini dari API,
+    // jadi daftar dimuat ulang saat sort masuk atau keluar dari "Newest".
+    final affectsSeason = (sort == 'Newest' || wasNewest) &&
+        seasonalTypes.contains(_selectedType) &&
+        _searchQuery.isEmpty;
+
+    if (affectsSeason) {
+      loadMedia(_selectedType);
+      return;
+    }
     notifyListeners();
   }
 

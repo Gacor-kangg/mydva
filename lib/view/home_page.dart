@@ -3,11 +3,14 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 
 import 'app_colors.dart';
 import 'media_detail_page.dart';
 import 'media_listpage.dart';
+import 'no_internet_view.dart';
 import '../models/media_model.dart';
+import '../models/media_season.dart';
 import '../repositories/media_repository.dart';
 import '../services/anilist_service.dart';
 import '../services/kitsu_service.dart';
@@ -67,7 +70,18 @@ class _HomePageState extends State<HomePage> {
     'J-Drama': null,
     'K-Drama': null,
   };
+  // Judul yang tayang pada musim ini (Anime, J-Drama, K-Drama). Dipakai untuk
+  // bagian "Terbaru"; bila kosong, bagian itu memakai data populer sebagai cadangan.
+  final Map<String, List<MediaModel>> _seasonData = {
+    'Anime': [],
+    'J-Drama': [],
+    'K-Drama': [],
+  };
   bool _isLoading = true;
+
+  // True bila perangkat benar-benar tidak punya akses internet.
+  bool _offline = false;
+  StreamSubscription<InternetStatus>? _connectionSub;
 
   static const Color backgroundColor = AppColors.background;
   static const Color headerColor = AppColors.panel;
@@ -104,7 +118,22 @@ class _HomePageState extends State<HomePage> {
       kitsuService: _kitsuService,
     );
     _scrollController.addListener(_onScroll);
+    _connectionSub = InternetConnection().onStatusChange.listen(
+      _onConnectionChanged,
+    );
     _loadHomeData();
+  }
+
+  /// Dipanggil saat status internet berubah. Jika sedang menampilkan halaman
+  /// offline dan koneksi kembali, data dimuat ulang otomatis. Jika koneksi
+  /// putus saat halaman masih kosong, tampilkan halaman offline.
+  void _onConnectionChanged(InternetStatus status) {
+    if (!mounted || _isLoading) return;
+    if (status == InternetStatus.connected) {
+      if (_offline) _loadHomeData();
+    } else if (_allCategoriesFailed) {
+      setState(() => _offline = true);
+    }
   }
 
   Future<List<MediaModel>> _loadCategory(
@@ -124,7 +153,20 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _loadHomeData() async {
+  /// Muat daftar musim ini; kegagalan tidak dianggap error (ada cadangan).
+  Future<List<MediaModel>> _loadSeason(
+    String category,
+    Future<List<MediaModel>> request,
+  ) async {
+    try {
+      return await request;
+    } catch (error) {
+      debugPrint('Gagal memuat $category musim ini: $error');
+      return [];
+    }
+  }
+
+  Future<void> _loadHomeData({bool userInitiated = false}) async {
     if (!mounted) return;
     setState(() {
       _isLoading = true;
@@ -132,6 +174,31 @@ class _HomePageState extends State<HomePage> {
         _homeErrors[key] = null;
       }
     });
+
+    // Cek akses internet lebih dulu. Jika tidak ada, cukup satu halaman
+    // offline, bukan error terpisah di setiap bagian.
+    if (!await InternetConnection().hasInternetAccess) {
+      if (!mounted) return;
+      setState(() {
+        _offline = true;
+        _isLoading = false;
+      });
+      if (userInitiated) _showStillOfflineMessage();
+      return;
+    }
+    if (!mounted) return;
+    if (_offline) setState(() => _offline = false);
+
+    // Daftar musim ini dimuat paralel dengan data utama.
+    final season = MediaSeason.current();
+    final seasonFuture = Future.wait<List<MediaModel>>([
+      _loadSeason(
+        'Anime',
+        _repository.getAnimeThisSeason(season: season, pages: 1),
+      ),
+      _loadSeason('J-Drama', _repository.getJDrama(pages: 1, season: season)),
+      _loadSeason('K-Drama', _repository.getKDrama(pages: 1, season: season)),
+    ]);
 
     final results = await Future.wait<List<MediaModel>>([
       _loadCategory('Film', _repository.getMovies(page: 1)),
@@ -141,23 +208,46 @@ class _HomePageState extends State<HomePage> {
       _loadCategory('K-Drama', _repository.getKDrama(pages: 3)),
     ]);
 
+    final seasonResults = await seasonFuture;
     if (!mounted) return;
+    final allEmpty = results.every((items) => items.isEmpty);
+
+    // Semua gagal: bisa jadi koneksi baru saja putus. Cek ulang sebelum
+    // menampilkan error API.
+    final lostConnection =
+        allEmpty && !await InternetConnection().hasInternetAccess;
+    if (!mounted) return;
+
     setState(() {
       _homeData['Film'] = results[0];
       _homeData['Series'] = results[1];
       _homeData['Anime'] = results[2];
       _homeData['J-Drama'] = results[3];
       _homeData['K-Drama'] = results[4];
+      _seasonData['Anime'] = seasonResults[0];
+      _seasonData['J-Drama'] = seasonResults[1];
+      _seasonData['K-Drama'] = seasonResults[2];
       _isLoading = false;
+      _offline = lostConnection;
       _heroItems = _buildHeroItems();
       _heroIndex = 0;
     });
+    if (lostConnection && userInitiated) _showStillOfflineMessage();
     if (_heroController.hasClients) _heroController.jumpToPage(0);
     _startHeroTimer();
   }
 
+  void _showStillOfflineMessage() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Masih belum tersambung ke internet.')),
+      );
+  }
+
   @override
   void dispose() {
+    _connectionSub?.cancel();
     _heroTimer?.cancel();
     _heroController.dispose();
     _scrollController.removeListener(_onScroll);
@@ -171,6 +261,25 @@ class _HomePageState extends State<HomePage> {
     final sorted = List<MediaModel>.from(items);
     sorted.sort((a, b) => (b.releaseYear ?? 0).compareTo(a.releaseYear ?? 0));
     return sorted;
+  }
+
+  /// Urutkan berdasarkan skor tertinggi (skor sama -> jumlah vote terbanyak).
+  List<MediaModel> _topRated(List<MediaModel> items) {
+    final sorted = List<MediaModel>.from(items);
+    sorted.sort((a, b) {
+      final byScore = b.score10.compareTo(a.score10);
+      if (byScore != 0) return byScore;
+      return (b.voteCount ?? 0).compareTo(a.voteCount ?? 0);
+    });
+    return sorted;
+  }
+
+  /// Bagian "Terbaru": judul yang tayang musim ini (urutan terbaru dari API).
+  /// Jika daftar musim ini kosong, pakai data populer diurutkan tahun rilis.
+  List<MediaModel> _newestThisSeason(String type) {
+    final seasonal = _seasonData[type] ?? [];
+    if (seasonal.isNotEmpty) return seasonal.take(_newestLimit).toList();
+    return _newestFirst(_homeData[type] ?? []).take(_newestLimit).toList();
   }
 
   List<_HomeSection> _buildSections() {
@@ -212,39 +321,31 @@ class _HomePageState extends State<HomePage> {
         _newestFirst(series).take(_newestLimit).toList(),
         'Series',
       ),
-      _section('Series Unggulan', series.take(5).toList(), 'Series'),
-      _section('Film Populer', movies.take(_popularLimit).toList(), 'Film'),
+      _section('Series Unggulan', series.take(12).toList(), 'Series'),
+      _section(
+        'Film  Rating Tinggi',
+        _topRated(movies).take(_popularLimit).toList(),
+        'Film',
+      ),
       _section(
         'Film Terbaru',
         _newestFirst(movies).take(_newestLimit).toList(),
         'Film',
       ),
       _section('Anime Terpopuler', anime.take(_popularLimit).toList(), 'Anime'),
-      _section(
-        'Anime Terbaru',
-        _newestFirst(anime).take(_newestLimit).toList(),
-        'Anime',
-      ),
+      _section('Anime Terbaru', _newestThisSeason('Anime'), 'Anime'),
       _section(
         'J-Drama Terpopuler',
         jdrama.take(_popularLimit).toList(),
         'J-Drama',
       ),
-      _section(
-        'J-Drama Terbaru',
-        _newestFirst(jdrama).take(_newestLimit).toList(),
-        'J-Drama',
-      ),
+      _section('J-Drama Terbaru', _newestThisSeason('J-Drama'), 'J-Drama'),
       _section(
         'K-Drama Terpopuler',
         kdrama.take(_popularLimit).toList(),
         'K-Drama',
       ),
-      _section(
-        'K-Drama Terbaru',
-        _newestFirst(kdrama).take(_newestLimit).toList(),
-        'K-Drama',
-      ),
+      _section('K-Drama Terbaru', _newestThisSeason('K-Drama'), 'K-Drama'),
     ];
   }
 
@@ -339,6 +440,16 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_offline) {
+      return Scaffold(
+        backgroundColor: backgroundColor,
+        body: NoInternetView(
+          isRetrying: _isLoading,
+          onRetry: () => _loadHomeData(userInitiated: true),
+        ),
+      );
+    }
+
     final sections = _buildSections();
     return Scaffold(
       backgroundColor: backgroundColor,

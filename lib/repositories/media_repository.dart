@@ -1,5 +1,6 @@
-
 import '../models/media_model.dart';
+import '../models/media_season.dart';
+import 'anime_dedup.dart';
 import '../services/anilist_service.dart';
 import '../services/api_exception.dart';
 import '../services/kitsu_service.dart';
@@ -89,28 +90,74 @@ class MediaRepository {
   }
 
   // =========================
+  // MUSIM INI (Anime, J-Drama, K-Drama)
+  // =========================
+
+  /// Anime yang tayang pada musim ini, dari AniList (season + seasonYear),
+  /// dimuat [pages] halaman (50 judul per halaman), diurutkan dari yang terbaru.
+  Future<List<MediaModel>> getAnimeThisSeason({
+    MediaSeason? season,
+    int pages = 2,
+  }) async {
+    final current = season ?? MediaSeason.current();
+    final results = await Future.wait([
+      for (var page = 1; page <= pages; page++)
+        _anilistService.getSeasonalAnime(
+          season: current.anilistName,
+          seasonYear: current.year,
+          page: page,
+        ),
+    ]);
+
+    final seen = <String>{};
+    return [
+      for (final list in results)
+        for (final item in list)
+          if (seen.add(item.mediaKey)) item,
+    ];
+  }
+
+  // =========================
   // J-DRAMA & K-DRAMA - TMDB
   // =========================
   //
   // [pages] = jumlah halaman TMDB (20 judul per halaman) yang diambil
   // sekaligus. [newest] = true untuk urutan tayang terbaru.
+  // [season] = hanya judul yang tayang pertama kali pada musim tersebut
+  // (otomatis urutan terbaru).
 
-  Future<List<MediaModel>> getJDrama({int pages = 3, bool newest = false}) {
+  Future<List<MediaModel>> getJDrama({
+    int pages = 3,
+    bool newest = false,
+    MediaSeason? season,
+  }) {
     return _fetchPages(
       pages,
       (page) => _tmdbService.getJDrama(
         page: page,
-        sortBy: newest ? TmdbService.sortNewest : TmdbService.sortPopular,
+        sortBy: newest || season != null
+            ? TmdbService.sortNewest
+            : TmdbService.sortPopular,
+        airedFrom: season?.start,
+        airedTo: season?.end,
       ),
     );
   }
 
-  Future<List<MediaModel>> getKDrama({int pages = 3, bool newest = false}) {
+  Future<List<MediaModel>> getKDrama({
+    int pages = 3,
+    bool newest = false,
+    MediaSeason? season,
+  }) {
     return _fetchPages(
       pages,
       (page) => _tmdbService.getKDrama(
         page: page,
-        sortBy: newest ? TmdbService.sortNewest : TmdbService.sortPopular,
+        sortBy: newest || season != null
+            ? TmdbService.sortNewest
+            : TmdbService.sortPopular,
+        airedFrom: season?.start,
+        airedTo: season?.end,
       ),
     );
   }
@@ -219,30 +266,17 @@ class MediaRepository {
   // MERGE ANIME
   // =========================
 
+  /// AniList adalah sumber utama. Judul Kitsu yang sama dengan hasil AniList
+  /// (cocok lewat semua varian judul) tidak ditampilkan lagi.
   List<MediaModel> _mergeAnime(
     List<MediaModel> anilist,
     List<MediaModel> kitsu,
   ) {
-    final result = <MediaModel>[];
-    final existingTitles = <String>{};
-
-    for (final anime in [...anilist, ...kitsu]) {
-      final normalizedTitle = _normalizeTitle(anime.title);
-
-      if (normalizedTitle.isEmpty) continue;
-
-      if (existingTitles.add(normalizedTitle)) {
-        result.add(anime);
-      }
-    }
-
-    return result;
-  }
-
-  String _normalizeTitle(String title) {
-    return title
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final index = AnimeDedup.buildIndex(anilist);
+    return [
+      ...anilist,
+      ...kitsu.where((item) => !AnimeDedup.matches(item, index)),
+    ];
   }
 
   // =========================

@@ -556,7 +556,7 @@ class _ProfilePageState extends State<ProfilePage> {
             children: [
               _infoRow(title: 'Email', value: _user?.email ?? 'Unknown'),
               _infoRow(title: 'Joined', value: _joinedDate()),
-              _infoRow(title: 'Lists', value: '${[_film.total, _series.total, _anime.total, _jDrama.total, _kDrama.total].where((v) => v > 0).length}', last: true),
+              _infoRow(title: 'Type List', value: '${[_film.total, _series.total, _anime.total, _jDrama.total, _kDrama.total].where((v) => v > 0).length}', last: true),
             ],
           ),
         ),
