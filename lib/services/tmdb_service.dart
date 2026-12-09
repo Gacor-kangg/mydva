@@ -23,6 +23,7 @@ class TmdbService {
   // Pilihan pengurutan untuk drama (endpoint /discover/tv).
   static const String sortPopular = 'popularity.desc';
   static const String sortNewest = 'first_air_date.desc';
+  static const String sortTopRated = 'vote_average.desc';
 
   static const String japanCode = 'JP';
   static const String koreaCode = 'KR';
@@ -46,6 +47,58 @@ class TmdbService {
       parameters: {'page': page.toString()},
     );
   }
+
+  /// Film dengan rating tertinggi (urutan dari TMDB, sudah dengan batas vote minimum).
+  Future<List<MediaModel>> getTopRatedMovies({int page = 1}) {
+    return _getList(
+      endpoint: '/movie/top_rated',
+      mediaType: 'Film',
+      parameters: {'page': page.toString()},
+    );
+  }
+
+  Future<List<MediaModel>> getTopRatedSeries({int page = 1}) {
+    return _getList(
+      endpoint: '/tv/top_rated',
+      mediaType: 'Series',
+      parameters: {'page': page.toString()},
+    );
+  }
+
+  /// Film yang paling baru dirilis (sampai hari ini), dengan sedikit vote
+  /// minimum agar bukan judul kosong.
+  Future<List<MediaModel>> getNewestMovies({int page = 1}) {
+    return _getList(
+      endpoint: '/discover/movie',
+      mediaType: 'Film',
+      onlyWithPoster: true,
+      parameters: {
+        'page': page.toString(),
+        'sort_by': 'primary_release_date.desc',
+        'primary_release_date.lte': _today(),
+        'vote_count.gte': '10',
+        'include_adult': 'false',
+      },
+    );
+  }
+
+  Future<List<MediaModel>> getNewestSeries({int page = 1}) {
+    return _getList(
+      endpoint: '/discover/tv',
+      mediaType: 'Series',
+      onlyWithPoster: true,
+      parameters: {
+        'page': page.toString(),
+        'sort_by': sortNewest,
+        'first_air_date.lte': _today(),
+        'include_null_first_air_dates': 'false',
+        'vote_count.gte': '5',
+        'include_adult': 'false',
+      },
+    );
+  }
+
+  static String _today() => DateTime.now().toIso8601String().substring(0, 10);
 
   Future<List<MediaModel>> searchMovies(String keyword, {int page = 1}) {
     return _searchByKeyword(
@@ -187,6 +240,8 @@ class TmdbService {
           'first_air_date.gte': airedFrom.toIso8601String().substring(0, 10),
         if (isNewest) 'first_air_date.lte': today,
         if (isNewest) 'vote_count.gte': '3',
+        // Rating tertinggi: butuh minimal vote agar bukan judul dengan 1-2 suara.
+        if (sortBy == sortTopRated) 'vote_count.gte': '50',
       },
     );
   }

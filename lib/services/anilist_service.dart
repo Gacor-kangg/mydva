@@ -63,6 +63,58 @@ class AnilistService {
     );
   }
 
+  /// Anime dengan skor tertinggi. Dibatasi yang cukup populer (>= 20.000
+  /// pengguna) agar bukan judul tak dikenal dengan sedikit penilai.
+  Future<List<MediaModel>> getTopRatedAnime({
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    const query = r'''
+      query ($page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+          media(
+            type: ANIME
+            sort: SCORE_DESC
+            isAdult: false
+            popularity_greater: 20000
+            format_in: [TV, TV_SHORT, MOVIE, ONA, OVA]
+          ) {
+            id
+            title {
+              romaji
+              english
+              native
+            }
+            coverImage {
+              extraLarge
+              large
+            }
+            synonyms
+            description(asHtml: false)
+            genres
+            averageScore
+            stats {
+              scoreDistribution {
+                score
+                amount
+              }
+            }
+            episodes
+            format
+            startDate {
+              year
+            }
+          }
+        }
+      }
+    ''';
+
+    return _fetchAnime(
+      query: query,
+      variables: {'page': page, 'perPage': perPage},
+    );
+  }
+
   /// Anime yang tayang pada [season] [seasonYear] (mis. FALL 2026), yang sudah
   /// mulai tayang, diurutkan dari tanggal mulai terbaru.
   Future<List<MediaModel>> getSeasonalAnime({

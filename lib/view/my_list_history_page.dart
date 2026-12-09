@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../models/media_model.dart';
 import '../models/my_list_entry.dart';
 import '../services/my_list_service.dart';
+import '../utils/labels.dart';
 import 'media_detail_page.dart';
 
 enum _SortOption {
@@ -73,8 +74,7 @@ class _MyListHistoryPageState extends State<MyListHistoryPage> {
 
   String _date(DateTime? date) {
     if (date == null) return 'Tanggal tidak tersedia';
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+    return Labels.date(date);
   }
 
   // ============================================================
@@ -539,7 +539,7 @@ class _MyListHistoryPageState extends State<MyListHistoryPage> {
                       children: [
                         for (final status in MyListStatus.all)
                           _pill(
-                            label: status,
+                            label: Labels.status(status),
                             selected: statuses.contains(status),
                             dotColor: _statusColors[status],
                             onTap: () => setSheet(() {
@@ -748,7 +748,7 @@ class _MyListHistoryPageState extends State<MyListHistoryPage> {
                 Text('${entry.mediaType}${entry.releaseYear == null ? '' : ' • ${entry.releaseYear}'}',
                     style: const TextStyle(color: Colors.white70, fontSize: 12)),
                 const SizedBox(height: 5),
-                Text('Status: ${entry.status}',
+                Text('Status: ${Labels.status(entry.status)}',
                     style: const TextStyle(color: Colors.white, fontSize: 13)),
                 const SizedBox(height: 4),
                 Text('Ditambahkan: ${_date(entry.addedAt)}',
@@ -761,7 +761,7 @@ class _MyListHistoryPageState extends State<MyListHistoryPage> {
             children: [
               Text(entry.score?.toString() ?? '-',
                   style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-              const Text('SCORE', style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1)),
+              const Text('SKOR', style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1)),
             ],
           ),
         ],

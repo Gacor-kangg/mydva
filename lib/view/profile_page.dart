@@ -10,6 +10,7 @@ import '../services/auth_service.dart';
 import 'home_page.dart';
 import 'media_detail_page.dart';
 import '../models/media_model.dart';
+import '../utils/labels.dart';
 import 'ui_effects.dart';
 import 'about_application_page.dart';
 import 'settings_page.dart';
@@ -109,20 +110,20 @@ class _ProfilePageState extends State<ProfilePage> {
 
   String _joinedDate() {
     final created = _user?.metadata.creationTime;
-    if (created == null) return 'Unknown';
-    return '${_month(created.month)} ${created.day}, ${created.year}';
+    if (created == null) return 'Tidak diketahui';
+    return '${created.day} ${_month(created.month)} ${created.year}';
   }
 
   String _month(int month) => const [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
   ][month - 1];
 
   String get _username {
     final name = (_profile['username'] ?? _user?.displayName ?? '').toString().trim();
     if (name.isNotEmpty) return name;
     final email = _user?.email;
-    return email != null && email.contains('@') ? email.split('@').first : 'Pengguna MYDVAN';
+    return email != null && email.contains('@') ? email.split('@').first : 'Pengguna MYDVA';
   }
 
 
@@ -214,7 +215,7 @@ class _ProfilePageState extends State<ProfilePage> {
         children: [
           // BACK TO HOMEPAGE
           _headerButton(
-            text: 'Back',
+            text: 'Kembali',
             color: Colors.white,
             onPressed: () {
               Navigator.pushReplacement(
@@ -227,7 +228,7 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(width: 6),
 
           const Text(
-            'PROFILE',
+            'PROFIL',
             style: TextStyle(
               color: mutedText,
               fontSize: 13,
@@ -269,14 +270,14 @@ class _ProfilePageState extends State<ProfilePage> {
               PopupMenuItem<String>(
                 value: 'about',
                 child: Text(
-                  'About Applications',
+                  'Tentang Aplikasi',
                   style: TextStyle(color: lightBlue, fontSize: 14),
                 ),
               ),
               PopupMenuItem<String>(
                 value: 'settings',
                 child: Text(
-                  'Settings',
+                  'Pengaturan',
                   style: TextStyle(color: lightBlue, fontSize: 14),
                 ),
               ),
@@ -398,7 +399,7 @@ class _ProfilePageState extends State<ProfilePage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          _loadingProfile ? 'Loading profile...' : _username,
+          _loadingProfile ? 'Memuat profil...' : _username,
           style: TextStyle(
             fontSize: 32,
             fontWeight: FontWeight.w800,
@@ -407,7 +408,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Member since ${_joinedDate()}',
+          'Anggota sejak ${_joinedDate()}',
           style: TextStyle(color: mutedText, fontSize: 14),
         ),
         const SizedBox(height: 12),
@@ -449,9 +450,9 @@ class _ProfilePageState extends State<ProfilePage> {
       children: [
         _heroNumber('Total', all.total),
         const SizedBox(width: 28),
-        _heroNumber('Completed', all.completed),
+        _heroNumber('Selesai', all.completed),
         const SizedBox(width: 28),
-        _heroNumber('Planned', all.planToWatch),
+        _heroNumber('Direncanakan', all.planToWatch),
       ],
     );
 
@@ -534,12 +535,12 @@ class _ProfilePageState extends State<ProfilePage> {
       children: [
         // ABOUT
         _sectionCard(
-          title: 'About',
+          title: 'Tentang',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                (_profile['bio'] ?? '').toString().trim().isEmpty ? 'No biography yet.' : _profile['bio'].toString(),
+                (_profile['bio'] ?? '').toString().trim().isEmpty ? 'Belum ada biografi.' : _profile['bio'].toString(),
                 style: const TextStyle(color: softText, fontSize: 14, height: 1.5),
               ),
 
@@ -551,12 +552,12 @@ class _ProfilePageState extends State<ProfilePage> {
 
         // DETAILS
         _sectionCard(
-          title: 'Details',
+          title: 'Detail',
           child: Column(
             children: [
-              _infoRow(title: 'Email', value: _user?.email ?? 'Unknown'),
-              _infoRow(title: 'Joined', value: _joinedDate()),
-              _infoRow(title: 'Type List', value: '${[_film.total, _series.total, _anime.total, _jDrama.total, _kDrama.total].where((v) => v > 0).length}', last: true),
+              _infoRow(title: 'Email', value: _user?.email ?? 'Tidak diketahui'),
+              _infoRow(title: 'Bergabung', value: _joinedDate()),
+              _infoRow(title: 'Jenis List', value: '${[_film.total, _series.total, _anime.total, _jDrama.total, _kDrama.total].where((v) => v > 0).length}', last: true),
             ],
           ),
         ),
@@ -565,18 +566,18 @@ class _ProfilePageState extends State<ProfilePage> {
 
         // MEDIA LISTS
         _sectionCard(
-          title: 'My Lists',
+          title: 'My List',
           child: Column(
             children: [
-              _listButton(context, 'Film List', _film.total, 'Film'),
+              _listButton(context, 'List Film', _film.total, 'Film'),
               const SizedBox(height: 8),
-              _listButton(context, 'Series List', _series.total, 'Series'),
+              _listButton(context, 'List Series', _series.total, 'Series'),
               const SizedBox(height: 8),
-              _listButton(context, 'J-Drama List', _jDrama.total, 'J-Drama'),
+              _listButton(context, 'List J-Drama', _jDrama.total, 'J-Drama'),
               const SizedBox(height: 8),
-              _listButton(context, 'K-Drama List', _kDrama.total, 'K-Drama'),
+              _listButton(context, 'List K-Drama', _kDrama.total, 'K-Drama'),
               const SizedBox(height: 8),
-              _listButton(context, 'Anime List', _anime.total, 'Anime'),
+              _listButton(context, 'List Anime', _anime.total, 'Anime'),
             ],
           ),
         ),
@@ -672,7 +673,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const Spacer(),
               Text(
-                '$count titles',
+                '$count ${count == 1 ? 'title' : 'titles'}',
                 style: const TextStyle(color: lightBlue, fontSize: 13),
               ),
             ],
@@ -691,8 +692,8 @@ class _ProfilePageState extends State<ProfilePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionHeader(
-          'Statistics',
-          'All Media Stats',
+          'Statistik',
+          'Semua Statistik Media',
           onTap: () => _openScoreDistribution(context),
         ),
         const SizedBox(height: 14),
@@ -746,7 +747,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _openMyListHistory(BuildContext context, [String? type]) {
-    final title = type == null ? 'My List History' : '$type List History';
+    final title = type == null ? 'Riwayat My List' : 'Riwayat $type';
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -815,9 +816,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               const SizedBox(width: 4),
-              const Text(
-                'titles',
-                style: TextStyle(color: mutedText, fontSize: 12),
+              Text(
+                stats.total == 1 ? 'title' : 'titles',
+                style: const TextStyle(color: mutedText, fontSize: 12),
               ),
             ],
           ),
@@ -829,17 +830,17 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 8),
 
           Text(
-            '$percent% completed',
+            '$percent% selesai',
             style: const TextStyle(color: mutedText, fontSize: 12),
           ),
 
           const SizedBox(height: 12),
 
-          _statRow('Watching', stats.watching, green),
-          _statRow('Completed', stats.completed, blue),
-          _statRow('On-Hold', stats.onHold, yellow),
-          _statRow('Dropped', stats.dropped, red),
-          _statRow('Plan to Watch', stats.planToWatch, grey),
+          _statRow(Labels.status(MyListStatus.watching), stats.watching, green),
+          _statRow(Labels.status(MyListStatus.completed), stats.completed, blue),
+          _statRow(Labels.status(MyListStatus.onHold), stats.onHold, yellow),
+          _statRow(Labels.status(MyListStatus.dropped), stats.dropped, red),
+          _statRow(Labels.status(MyListStatus.planToWatch), stats.planToWatch, grey),
         ],
       ),
     );
@@ -924,7 +925,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionHeader('Recent Activity', 'History', onTap: () => _openMyListHistory(context)),
+        _sectionHeader('Aktivitas Terbaru', 'Riwayat', onTap: () => _openMyListHistory(context)),
         const SizedBox(height: 10),
         if (_entries.where((entry) => entry.score != null).isEmpty)
           const Padding(
@@ -943,7 +944,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 type: _normalizeType(entry.mediaType),
                 status: entry.status,
                 score: entry.score!.toString(),
-                date: entry.updatedAt == null ? 'Tanggal tidak tersedia' : '${_month(entry.updatedAt!.month)} ${entry.updatedAt!.day}, ${entry.updatedAt!.year}',
+                date: entry.updatedAt == null ? 'Tanggal tidak tersedia' : '${entry.updatedAt!.day} ${_month(entry.updatedAt!.month)} ${entry.updatedAt!.year}',
               ))),
       ],
     );
@@ -1068,7 +1069,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '$status  /  $type',
+                  '${Labels.status(status)}  /  $type',
                   style: const TextStyle(color: softText, fontSize: 13),
                 ),
                 const SizedBox(height: 4),
@@ -1102,7 +1103,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
                 const Text(
-                  'SCORE',
+                  'SKOR',
                   style: TextStyle(
                     color: mutedText,
                     fontSize: 9,

@@ -113,7 +113,7 @@ class AuthService {
       final snapshot = await userDoc.get();
       await userDoc.set({
         'uid': user.uid,
-        'username': user.displayName ?? 'Pengguna MYDVAN',
+        'username': user.displayName ?? 'Pengguna MYDVA',
         'email': user.email,
         'photoUrl': user.photoURL,
         'provider': 'google',

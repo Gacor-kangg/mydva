@@ -1,0 +1,31 @@
+[33mcommit fd956fff9627ff83fe2ef1302807ed72e1383a30[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m
+Author: MaksInsss <kenangaja59@gmail.com>
+Date:   Tue Dec 8 11:34:26 2026 +0700
+
+    feat: filter dedup AniList, halaman offline, musim ini, sort Top Rated
+    
+    - Saring judul ganda di pencarian dengan prioritas AniList
+    - Halaman penuh saat tidak ada internet di home
+    - Perbaiki jumlah rating (AniList/TMDB/Kitsu)
+    - Sort Newest hanya musim ini (Anime, J-Drama, K-Drama), tambah Top Rated
+    - Home: bagian Terbaru musim ini, Film Populer Top Rated
+    - Label Lists menjadi Type List
+
+ lib/controllers/media_controller.dart  |  71 [32m++++++++++++++[m[31m--[m
+ lib/models/media_detail_model.dart     |  13 [32m++[m[31m-[m
+ lib/models/media_model.dart            |  57 [32m+++++++++++[m[31m--[m
+ lib/models/media_season.dart           |  51 [32m++++++++++++[m
+ lib/repositories/anime_dedup.dart      | 135 [32m++++++++++++++++++++++++++++++[m
+ lib/repositories/media_repository.dart |  86 [32m+++++++++++++[m[31m------[m
+ lib/services/anilist_service.dart      |  70 [32m+++++++++++++++[m[31m-[m
+ lib/services/media_detail_service.dart |  25 [32m+++++[m[31m-[m
+ lib/services/tmdb_service.dart         |  20 [32m++++[m[31m-[m
+ lib/view/home_page.dart                | 147 [32m+++++++++++++++++++++++++++++[m[31m----[m
+ lib/view/media_detail_page.dart        |  37 [32m+++++++[m[31m--[m
+ lib/view/media_listpage.dart           |  25 [32m+++++[m[31m-[m
+ lib/view/no_internet_view.dart         | 116 [32m++++++++++++++++++++++++++[m
+ lib/view/profile_page.dart             |   2 [32m+[m[31m-[m
+ lib/view/search_page.dart              |  16 [32m++++[m
+ pubspec.lock                           |   8 [32m++[m
+ pubspec.yaml                           |   1 [32m+[m
+ 17 files changed, 806 insertions(+), 74 deletions(-)

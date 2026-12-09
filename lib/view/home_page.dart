@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../services/api_cache.dart';
+import '../utils/error_message.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -81,6 +83,9 @@ class _HomePageState extends State<HomePage> {
 
   // True bila perangkat benar-benar tidak punya akses internet.
   bool _offline = false;
+
+  // True bila data yang tampil berasal dari cache karena perangkat offline.
+  bool _showingCached = false;
   StreamSubscription<InternetStatus>? _connectionSub;
 
   static const Color backgroundColor = AppColors.background;
@@ -130,7 +135,7 @@ class _HomePageState extends State<HomePage> {
   void _onConnectionChanged(InternetStatus status) {
     if (!mounted || _isLoading) return;
     if (status == InternetStatus.connected) {
-      if (_offline) _loadHomeData();
+      if (_offline || _showingCached) _loadHomeData();
     } else if (_allCategoriesFailed) {
       setState(() => _offline = true);
     }
@@ -147,7 +152,7 @@ class _HomePageState extends State<HomePage> {
           : null;
       return items;
     } catch (error) {
-      _homeErrors[category] = error.toString();
+      _homeErrors[category] = friendlyError(error);
       debugPrint('Gagal memuat $category: $error');
       return [];
     }
@@ -175,19 +180,13 @@ class _HomePageState extends State<HomePage> {
       }
     });
 
-    // Cek akses internet lebih dulu. Jika tidak ada, cukup satu halaman
-    // offline, bukan error terpisah di setiap bagian.
-    if (!await InternetConnection().hasInternetAccess) {
-      if (!mounted) return;
-      setState(() {
-        _offline = true;
-        _isLoading = false;
-      });
-      if (userInitiated) _showStillOfflineMessage();
-      return;
-    }
+    // Cek akses internet. Saat offline, request dilayani dari cache tanpa
+    // menunggu timeout; halaman offline hanya tampil bila tidak ada data
+    // tersimpan sama sekali.
+    final online = await ApiCache.instance.checkOnline();
     if (!mounted) return;
-    if (_offline) setState(() => _offline = false);
+    if (userInitiated) await ApiCache.instance.invalidate();
+    _showingCached = false;
 
     // Daftar musim ini dimuat paralel dengan data utama.
     final season = MediaSeason.current();
@@ -215,8 +214,9 @@ class _HomePageState extends State<HomePage> {
     // Semua gagal: bisa jadi koneksi baru saja putus. Cek ulang sebelum
     // menampilkan error API.
     final lostConnection =
-        allEmpty && !await InternetConnection().hasInternetAccess;
+        allEmpty && (!online || !await ApiCache.instance.checkOnline());
     if (!mounted) return;
+    _showingCached = !online && !allEmpty;
 
     setState(() {
       _homeData['Film'] = results[0];
@@ -233,6 +233,15 @@ class _HomePageState extends State<HomePage> {
       _heroIndex = 0;
     });
     if (lostConnection && userInitiated) _showStillOfflineMessage();
+    if (_showingCached) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Anda sedang offline. Menampilkan data tersimpan.'),
+          ),
+        );
+    }
     if (_heroController.hasClients) _heroController.jumpToPage(0);
     _startHeroTimer();
   }
@@ -321,9 +330,9 @@ class _HomePageState extends State<HomePage> {
         _newestFirst(series).take(_newestLimit).toList(),
         'Series',
       ),
-      _section('Series Unggulan', series.take(12).toList(), 'Series'),
+      _section('Series Unggulan', series.take(5).toList(), 'Series'),
       _section(
-        'Film  Rating Tinggi',
+        'Film Populer',
         _topRated(movies).take(_popularLimit).toList(),
         'Film',
       ),

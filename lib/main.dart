@@ -1,10 +1,10 @@
-
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
+import 'services/api_cache.dart';
 import 'view/auth_gate.dart';
 import 'view/ui_effects.dart';
 
@@ -14,6 +14,9 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  // Pantau koneksi agar request offline dilayani dari cache tanpa menunggu timeout.
+  ApiCache.instance.startMonitoring();
 
   runApp(const MyApp());
 }

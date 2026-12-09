@@ -30,7 +30,7 @@ class UserService {
       : _auth = auth ?? FirebaseAuth.instance,
         _firestore = firestore ?? FirebaseFirestore.instance;
 
-  static const String fallbackUsername = 'Pengguna MYDVAN';
+  static const String fallbackUsername = 'Pengguna MYDVA';
   String? get currentUid => _auth.currentUser?.uid;
 
   Future<Map<String, dynamic>> getCurrentProfile() async {

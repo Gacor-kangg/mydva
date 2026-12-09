@@ -48,12 +48,7 @@ class ApiException implements Exception {
     }
   }
 
+  /// Hanya pesan yang ramah pengguna (tanpa awalan "ApiException:").
   @override
-  String toString() {
-    if (statusCode != null) {
-      return 'ApiException ($statusCode): $message';
-    }
-
-    return 'ApiException: $message';
-  }
+  String toString() => message;
 }

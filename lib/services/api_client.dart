@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../config/api_config.dart';
+import 'api_cache.dart';
 import 'api_exception.dart';
 
 /// Pabrik [Dio] bersama untuk semua service (TMDB, AniList, Kitsu).
@@ -30,6 +31,9 @@ class ApiClient {
       ),
     );
 
+    // Cache dipasang paling awal: respons segar langsung dipakai, dan bila
+    // jaringan gagal, data lama dipakai sebagai cadangan sebelum retry.
+    dio.interceptors.add(CacheInterceptor(ApiCache.instance));
     dio.interceptors.add(_RetryInterceptor(dio));
 
     if (kDebugMode) {

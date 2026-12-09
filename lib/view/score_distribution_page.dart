@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/my_list_entry.dart';
 import '../services/my_list_service.dart';
+import '../utils/labels.dart';
 
 class ScoreDistributionPage extends StatefulWidget {
   const ScoreDistributionPage({super.key});
@@ -109,7 +110,7 @@ class _ScoreDistributionPageState extends State<ScoreDistributionPage> {
         backgroundColor: _panel,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: const Text('All Media Stats'),
+        title: const Text('Statistik Semua Media'),
       ),
       body: StreamBuilder<List<MyListEntry>>(
         stream: _stream,
@@ -157,7 +158,7 @@ class _ScoreDistributionPageState extends State<ScoreDistributionPage> {
       children: [
         for (final type in _types)
           _pill(
-            label: type,
+            label: type == 'All' ? 'Semua' : type,
             selected: _type == type,
             onTap: () => setState(() => _type = type),
           ),
@@ -205,7 +206,7 @@ class _ScoreDistributionPageState extends State<ScoreDistributionPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Score Distribution',
+          'Sebaran Skor',
           style: TextStyle(
             color: Colors.white,
             fontSize: 20,
@@ -298,7 +299,7 @@ class _ScoreDistributionPageState extends State<ScoreDistributionPage> {
                     if (segments.isNotEmpty) {
                       bar = Tooltip(
                         message: segments
-                            .map((s) => '${s.key}: ${s.value}')
+                            .map((s) => '${Labels.status(s.key)}: ${s.value}')
                             .join('\n'),
                         child: bar,
                       );
@@ -358,9 +359,9 @@ class _ScoreDistributionPageState extends State<ScoreDistributionPage> {
         runSpacing: 10,
         alignment: WrapAlignment.spaceBetween,
         children: [
-          item('Mean Score', d.total == 0 ? '-' : d.mean.toStringAsFixed(1)),
-          item('Std Dev', d.total == 0 ? '-' : d.stdDev.toStringAsFixed(2)),
-          item('Total Scores', '${d.total}'),
+          item('Skor Rata-rata', d.total == 0 ? '-' : d.mean.toStringAsFixed(1)),
+          item('Simpangan Baku', d.total == 0 ? '-' : d.stdDev.toStringAsFixed(2)),
+          item('Total Skor', '${d.total}'),
         ],
       ),
     );
@@ -387,7 +388,7 @@ class _ScoreDistributionPageState extends State<ScoreDistributionPage> {
               Icon(Icons.filter_alt, size: 18, color: _soft),
               SizedBox(width: 8),
               Text(
-                'Filters',
+                'Filter',
                 style: TextStyle(
                   color: _soft,
                   fontSize: 15,
@@ -408,7 +409,7 @@ class _ScoreDistributionPageState extends State<ScoreDistributionPage> {
               ),
               for (final status in MyListStatus.all)
                 _pill(
-                  label: status,
+                  label: Labels.status(status),
                   selected: _status == status,
                   dotColor: _statusColors[status],
                   onTap: () => setState(() => _status = status),

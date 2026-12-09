@@ -1,4 +1,5 @@
 import 'dart:async';
+  import '../utils/error_message.dart';
   import 'package:flutter/material.dart';
   import 'package:flutter/services.dart';
   import 'package:photo_view/photo_view.dart';
@@ -20,6 +21,7 @@ import 'dart:async';
   import '../repositories/user_repository.dart';
   import '../services/my_list_service.dart';
   import '../services/user_service.dart';
+  import '../utils/labels.dart';
   import 'poster_image.dart';
   import 'ui_effects.dart';
 
@@ -30,7 +32,6 @@ import 'dart:async';
     final bool spoiler;
     final int helpful;
     final bool helpedByMe;
-    bool expanded = false, spoilerRevealed = false;
     _Review({
       required this.id,
       required this.uid,
@@ -100,10 +101,10 @@ import 'dart:async';
     ];
 
     static const List<String> _tabLabels = [
-      'Overview',
-      'Cast',
-      'Reviews',
-      'Discussion',
+      'Ringkasan',
+      'Pemeran',
+      'Review',
+      'Diskusi',
     ];
 
     // static const List<String> _months = [
@@ -152,6 +153,12 @@ import 'dart:async';
     // Reviews
     String _sort = 'Most Helpful';
     bool _newReviewSpoiler = false;
+
+    // Status tampilan review disimpan per id di State. Objek _Review dibuat
+    // ulang dari snapshot Firestore setiap rebuild, jadi tidak boleh menyimpan
+    // status ini (kalau tidak, tombol Show/Read more langsung tereset).
+    final Set<String> _revealedSpoilerIds = {};
+    final Set<String> _expandedReviewIds = {};
     final TextEditingController _reviewController = TextEditingController();
     // Feedback disimpan permanen di Cloud Firestore.
     final TextEditingController _commentController = TextEditingController();
@@ -207,7 +214,7 @@ import 'dart:async';
         setState(() { _apiDetail = result; _detailLoading = false; _detailError = null; });
       } catch (e) {
         if (!mounted) return;
-        setState(() { _detailLoading = false; _detailError = e.toString(); });
+        setState(() { _detailLoading = false; _detailError = friendlyError(e); });
       }
     }
 
@@ -364,7 +371,7 @@ import 'dart:async';
         });
 
         _showMessage(
-          'My List tersimpan, tetapi skor review gagal diperbarui: $e',
+          'My List tersimpan, tetapi skor review gagal diperbarui: ${friendlyError(e)}',
         );
       }
     }
@@ -503,7 +510,7 @@ import 'dart:async';
           'Sinopsis: ${media.overview!.trim()}',
         if (media.imageUrl.trim().isNotEmpty)
           'Poster: ${media.imageUrl.trim()}',
-        '\nDibagikan melalui MYDVAN',
+        '\nDibagikan melalui MYDVA',
       ];
 
       try {
@@ -515,7 +522,7 @@ import 'dart:async';
         );
       } catch (error) {
         if (mounted) {
-          _showMessage('Gagal membagikan informasi media: $error');
+          _showMessage('Gagal membagikan informasi media: ${friendlyError(error)}');
         }
       }
     }
@@ -536,7 +543,7 @@ import 'dart:async';
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               ),
               child: const Text(
-                'Back',
+                'Kembali',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 15,
@@ -757,7 +764,7 @@ import 'dart:async';
                 if (votes > 0) const SizedBox(height: 2),
                 if (votes > 0)
                   Text(
-                  '$formattedVotes ratings',
+                  '$formattedVotes rating',
                   style: const TextStyle(
                     color: softText,
                     fontSize: 13,
@@ -796,7 +803,7 @@ import 'dart:async';
               children: [
                 for (final s in _statuses)
                   _choiceChip(
-                    label: s,
+                    label: Labels.status(s),
                     selected: _status == s,
                     onTap: () => setState(() {
                       _status = s;
@@ -810,7 +817,7 @@ import 'dart:async';
 
             // SKOR 1 - 10
             const Text(
-              'Your score',
+              'Skormu',
               style: TextStyle(color: mutedText, fontSize: 12),
             ),
             const SizedBox(height: 8),
@@ -869,8 +876,8 @@ import 'dart:async';
                         duration: const Duration(milliseconds: 200),
                         child: Text(
                           _saving
-                              ? 'Saving...'
-                              : (_saved ? 'Saved' : 'Save to My List'),
+                              ? 'Menyimpan...'
+                              : (_saved ? 'Tersimpan' : 'Simpan ke My List'),
                           key: ValueKey(_saving ? 'saving' : _saved),
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
@@ -899,7 +906,7 @@ import 'dart:async';
                         ),
                       ),
                       child: const Text(
-                        'Remove',
+                        'Hapus',
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -1048,7 +1055,7 @@ import 'dart:async';
               children: [
                 if (isNarrow) ...[
                   const Text(
-                    'Episodes watched',
+                    'Episode ditonton',
                     style: TextStyle(
                       color: mutedText,
                       fontSize: 12,
@@ -1063,7 +1070,7 @@ import 'dart:async';
                     runSpacing: 8,
                     children: [
                       const Text(
-                        'Episodes watched',
+                        'Episode ditonton',
                         style: TextStyle(
                           color: mutedText,
                           fontSize: 12,
@@ -1378,7 +1385,7 @@ import 'dart:async';
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _label('Synopsis'),
+                _label('Sinopsis'),
                 const SizedBox(height: 10),
                 Text(
                   synopsis,
@@ -1400,7 +1407,7 @@ import 'dart:async';
               children: [
                 Row(
                   children: [
-                    _label('Information'),
+                    _label('Informasi'),
                     const Spacer(),
                     if (_detailLoading)
                       const SizedBox(
@@ -1434,7 +1441,7 @@ import 'dart:async';
                   const SizedBox(height: 10),
                   for (int i = 0; i < rows.length; i++)
                     _infoRow(
-                      rows[i].key,
+                      Labels.infoLabel(rows[i].key),
                       rows[i].value,
                       last: i == rows.length - 1,
                     ),
@@ -1528,7 +1535,7 @@ import 'dart:async';
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text(member.secondaryName!, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: lightBlue, fontSize: 14, fontWeight: FontWeight.w600)),
-                Text(member.secondaryRole ?? 'Voice Actor', style: const TextStyle(color: mutedText, fontSize: 12)),
+                Text(member.secondaryRole ?? 'Pengisi Suara', style: const TextStyle(color: mutedText, fontSize: 12)),
               ])),
               const SizedBox(width: 8), _castImage(member.secondaryImageUrl, member.secondaryName!),
             ],
@@ -1577,7 +1584,7 @@ import 'dart:async';
       return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _feedback.reviews(widget.media.mediaKey),
         builder: (context, snapshot) {
-          if (snapshot.hasError) return _feedbackError(snapshot.error.toString());
+          if (snapshot.hasError) return _feedbackError(friendlyError(snapshot.error));
           if (!snapshot.hasData)
             return const Center(child: CircularProgressIndicator());
           final reviews = snapshot.data!.docs.map((doc) {
@@ -1605,7 +1612,7 @@ import 'dart:async';
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _label('Write a review'),
+                    _label('Tulis review'),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _reviewController,
@@ -1620,7 +1627,7 @@ import 'dart:async';
                     Row(
                       children: [
                         _choiceChip(
-                          label: 'Contains spoiler',
+                          label: 'Mengandung spoiler',
                           selected: _newReviewSpoiler,
                           onTap: () => setState(
                             () => _newReviewSpoiler = !_newReviewSpoiler,
@@ -1633,7 +1640,7 @@ import 'dart:async';
                             backgroundColor: blue,
                             foregroundColor: Colors.white,
                           ),
-                          child: const Text('Post Review'),
+                          child: const Text('Kirim Review'),
                         ),
                       ],
                     ),
@@ -1644,13 +1651,13 @@ import 'dart:async';
               Row(
                 children: [
                   const Text(
-                    'Sort by',
+                    'Urutkan',
                     style: TextStyle(color: mutedText, fontSize: 13),
                   ),
                   const SizedBox(width: 10),
                   for (final option in const ['Most Helpful', 'Newest']) ...[
                     _choiceChip(
-                      label: option,
+                      label: Labels.sort(option),
                       selected: _sort == option,
                       onTap: () => setState(() => _sort = option),
                     ),
@@ -1697,7 +1704,7 @@ import 'dart:async';
         if (mounted) setState(() => _newReviewSpoiler = false);
         if (mounted) _showMessage('Review berhasil dipublikasikan.');
       } catch (e) {
-        if (mounted) _showMessage('Gagal menyimpan review: $e');
+        if (mounted) _showMessage('Gagal menyimpan review: ${friendlyError(e)}');
       } finally {
         if (mounted) setState(() => _feedbackBusy = false);
       }
@@ -1730,7 +1737,7 @@ import 'dart:async';
           builder: (dialogContext) => AlertDialog(
             backgroundColor: panelColor,
             title: const Text(
-              'Hapus konfirmasi',
+              'Konfirmasi hapus',
               style: TextStyle(color: Colors.white),
             ),
             content: Text(
@@ -1815,7 +1822,7 @@ import 'dart:async';
         );
         if (mounted) _showMessage('Review berhasil diperbarui.');
       } catch (e) {
-        if (mounted) _showMessage('Gagal mengedit review: $e');
+        if (mounted) _showMessage('Gagal mengedit review: ${friendlyError(e)}');
       }
     }
 
@@ -1828,7 +1835,7 @@ import 'dart:async';
         );
         if (mounted) _showMessage('Review berhasil dihapus.');
       } catch (e) {
-        if (mounted) _showMessage('Gagal menghapus review: $e');
+        if (mounted) _showMessage('Gagal menghapus review: ${friendlyError(e)}');
       }
     }
 
@@ -1857,7 +1864,7 @@ import 'dart:async';
         }
         if (mounted) _showMessage('Berhasil diperbarui.');
       } catch (e) {
-        if (mounted) _showMessage('Gagal mengedit: $e');
+        if (mounted) _showMessage('Gagal mengedit: ${friendlyError(e)}');
       }
     }
 
@@ -1888,14 +1895,14 @@ import 'dart:async';
                 : 'Diskusi dan balasannya berhasil dihapus.',
           );
       } catch (e) {
-        if (mounted) _showMessage('Gagal menghapus: $e');
+        if (mounted) _showMessage('Gagal menghapus: ${friendlyError(e)}');
       }
     }
 
     Widget _feedbackError(String e) => Padding(
       padding: const EdgeInsets.all(18),
       child: Text(
-        'Gagal memuat data: $e',
+        'Gagal memuat data: ${friendlyError(e)}',
         style: const TextStyle(color: Colors.redAccent),
       ),
     );
@@ -1912,7 +1919,8 @@ import 'dart:async';
 
     Widget _reviewCard(_Review r) {
       final long = r.text.length > 220;
-      final hidden = r.spoiler && !r.spoilerRevealed;
+      final hidden = r.spoiler && !_revealedSpoilerIds.contains(r.id);
+      final expanded = _expandedReviewIds.contains(r.id);
 
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -1991,9 +1999,9 @@ import 'dart:async';
                           ),
                           TextButton(
                             onPressed: () =>
-                                setState(() => r.spoilerRevealed = true),
+                                setState(() => _revealedSpoilerIds.add(r.id)),
                             child: const Text(
-                              'Show',
+                              'Tampilkan',
                               style: TextStyle(color: lightBlue),
                             ),
                           ),
@@ -2004,8 +2012,8 @@ import 'dart:async';
                         children: [
                           Text(
                             r.text,
-                            maxLines: r.expanded ? null : 4,
-                            overflow: r.expanded
+                            maxLines: expanded ? null : 4,
+                            overflow: expanded
                                 ? TextOverflow.visible
                                 : TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -2014,18 +2022,41 @@ import 'dart:async';
                               height: 1.55,
                             ),
                           ),
-                          if (long)
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => r.expanded = !r.expanded),
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(0, 30),
-                              ),
-                              child: Text(
-                                r.expanded ? 'Show less' : 'Read more',
-                                style: const TextStyle(color: lightBlue),
-                              ),
+                          if (long || r.spoiler)
+                            Row(
+                              children: [
+                                if (long)
+                                  TextButton(
+                                    onPressed: () => setState(() {
+                                      if (!_expandedReviewIds.add(r.id)) {
+                                        _expandedReviewIds.remove(r.id);
+                                      }
+                                    }),
+                                    style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: const Size(0, 30),
+                                    ),
+                                    child: Text(
+                                      expanded ? 'Lebih sedikit' : 'Selengkapnya',
+                                      style: const TextStyle(color: lightBlue),
+                                    ),
+                                  ),
+                                if (long && r.spoiler) const SizedBox(width: 16),
+                                if (r.spoiler)
+                                  TextButton(
+                                    onPressed: () => setState(
+                                      () => _revealedSpoilerIds.remove(r.id),
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: const Size(0, 30),
+                                    ),
+                                    child: const Text(
+                                      'Sembunyikan',
+                                      style: TextStyle(color: lightBlue),
+                                    ),
+                                  ),
+                              ],
                             ),
                         ],
                       ),
@@ -2048,7 +2079,7 @@ import 'dart:async';
                       uid: uid,
                     );
                   } catch (e) {
-                    _showMessage('Gagal memperbarui Helpful: $e');
+                    _showMessage('Gagal memperbarui tanda Membantu: ${friendlyError(e)}');
                   }
                 },
                 style: TextButton.styleFrom(
@@ -2062,7 +2093,7 @@ import 'dart:async';
                     fontSize: 13,
                     fontWeight: r.helpedByMe ? FontWeight.w700 : FontWeight.w500,
                   ),
-                  child: Text('Helpful (${r.helpful})'),
+                  child: Text('Membantu (${r.helpful})'),
                 ),
               ),
             ],
@@ -2105,7 +2136,7 @@ import 'dart:async';
         _showMessage('Balasan berhasil dikirim.');
       } catch (e) {
         if (mounted) {
-          _showMessage('Gagal menyimpan balasan: $e');
+          _showMessage('Gagal menyimpan balasan: ${friendlyError(e)}');
         }
       }
     }
@@ -2118,7 +2149,7 @@ import 'dart:async';
       return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _feedback.discussions(widget.media.mediaKey),
         builder: (context, snapshot) {
-          if (snapshot.hasError) return _feedbackError(snapshot.error.toString());
+          if (snapshot.hasError) return _feedbackError(friendlyError(snapshot.error));
           if (!snapshot.hasData)
             return const Center(child: CircularProgressIndicator());
           final comments = snapshot.data!.docs.map((doc) {
@@ -2139,7 +2170,7 @@ import 'dart:async';
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _label('Start a discussion'),
+                    _label('Mulai diskusi'),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _commentController,
@@ -2159,7 +2190,7 @@ import 'dart:async';
                           backgroundColor: blue,
                           foregroundColor: Colors.white,
                         ),
-                        child: const Text('Post'),
+                        child: const Text('Kirim'),
                       ),
                     ),
                   ],
@@ -2206,7 +2237,7 @@ import 'dart:async';
         _showMessage('Diskusi berhasil dipublikasikan.');
       } catch (e) {
         if (mounted) {
-          _showMessage('Gagal menyimpan diskusi: $e');
+          _showMessage('Gagal menyimpan diskusi: ${friendlyError(e)}');
         }
       } finally {
         if (mounted) {
@@ -2282,7 +2313,7 @@ import 'dart:async';
                   });
                 },
                 child: Text(
-                  _replyingDiscussionId == c.id ? 'Cancel' : 'Reply',
+                  _replyingDiscussionId == c.id ? 'Batal' : 'Balas',
                   style: const TextStyle(
                     color: lightBlue,
                     fontSize: 13,
@@ -2305,7 +2336,7 @@ import 'dart:async';
                   FilledButton(
                     onPressed: () => _postReply(c),
                     style: FilledButton.styleFrom(backgroundColor: blue),
-                    child: const Text('Send'),
+                    child: const Text('Kirim'),
                   ),
                 ],
               ),

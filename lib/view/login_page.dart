@@ -1173,7 +1173,7 @@ class _AuthFieldState extends State<_AuthField> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: Text(
-                    widget.obscure ? 'Show' : 'Hide',
+                    widget.obscure ? 'Lihat' : 'Sembunyi',
                     style: const TextStyle(
                       color: AppColors.lightBlue,
                       fontSize: 12,

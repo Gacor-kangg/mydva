@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'no_internet_view.dart';
 
 import '../controllers/media_controller.dart';
 import 'media_detail_page.dart';
@@ -10,6 +11,7 @@ import '../services/tmdb_service.dart';
 import 'skeletons.dart';
 import 'ui_effects.dart';
 import '../services/kitsu_service.dart';
+import '../utils/labels.dart';
 
 class MediaListPage extends StatefulWidget {
   final String initialType;
@@ -26,6 +28,7 @@ class _MediaListPageState extends State<MediaListPage> {
   late final MediaRepository _repository;
   late final MediaController _controller;
   late final KitsuService _kitsuService;
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
@@ -49,6 +52,9 @@ class _MediaListPageState extends State<MediaListPage> {
     // Mendengarkan perubahan state controller.
     _controller.addListener(_onControllerChanged);
 
+    // Infinite scroll: muat halaman berikutnya mendekati dasar daftar.
+    _scrollController.addListener(_onScroll);
+
     // Memuat kategori awal.
     _controller.loadMedia(widget.initialType);
   }
@@ -56,12 +62,30 @@ class _MediaListPageState extends State<MediaListPage> {
   void _onControllerChanged() {
     if (mounted) {
       setState(() {});
+      // Bila daftar belum cukup panjang untuk di-scroll, muat halaman berikutnya.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fillViewport());
+    }
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 600) {
+      _controller.loadMore();
+    }
+  }
+
+  void _fillViewport() {
+    if (!mounted || !_scrollController.hasClients) return;
+    if (_scrollController.position.maxScrollExtent <= 0) {
+      _controller.loadMore();
     }
   }
 
   @override
   void dispose() {
     _controller.removeListener(_onControllerChanged);
+    _scrollController.dispose();
     _controller.dispose();
     _repository.dispose();
 
@@ -79,7 +103,7 @@ class _MediaListPageState extends State<MediaListPage> {
         backgroundColor: const Color(0xFF202020),
         foregroundColor: Colors.white,
         title: const Text(
-          'Media List',
+          'Daftar Media',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
@@ -94,7 +118,7 @@ class _MediaListPageState extends State<MediaListPage> {
               style: const TextStyle(color: Colors.white),
 
               decoration: InputDecoration(
-                hintText: 'Search media...',
+                hintText: 'Cari media...',
                 hintStyle: const TextStyle(color: Colors.grey),
                 prefixIcon: const Icon(Icons.search, color: Colors.grey),
                 filled: true,
@@ -118,7 +142,7 @@ class _MediaListPageState extends State<MediaListPage> {
                 // MEDIA TYPE
                 Expanded(
                   child: PopupMenuButton<String>(
-                    tooltip: 'Media Type',
+                    tooltip: 'Jenis Media',
                     color: const Color(0xFF202020),
                     offset: const Offset(0, 48),
                     constraints: const BoxConstraints(
@@ -165,7 +189,7 @@ class _MediaListPageState extends State<MediaListPage> {
                         ),
                     ],
                     child: _dropdownField(
-                      'Media Type',
+                      'Jenis Media',
                       _controller.selectedType,
                     ),
                   ),
@@ -176,7 +200,7 @@ class _MediaListPageState extends State<MediaListPage> {
                 // SORT
                 Expanded(
                   child: PopupMenuButton<String>(
-                    tooltip: 'Sort By',
+                    tooltip: 'Urutkan',
                     color: const Color(0xFF202020),
                     offset: const Offset(0, 48),
                     constraints: const BoxConstraints(
@@ -212,7 +236,7 @@ class _MediaListPageState extends State<MediaListPage> {
                                     : null,
                               ),
                               Text(
-                                sort,
+                                Labels.sort(sort),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 14,
@@ -223,8 +247,8 @@ class _MediaListPageState extends State<MediaListPage> {
                         ),
                     ],
                     child: _dropdownField(
-                      'Sort By',
-                      _controller.selectedSort,
+                      'Urutkan',
+                      Labels.sort(_controller.selectedSort),
                     ),
                   ),
                 ),
@@ -277,6 +301,11 @@ class _MediaListPageState extends State<MediaListPage> {
 
     // ERROR
     if (_controller.hasError) {
+      // Tidak ada internet: satu halaman penuh, bukan pesan error teknis.
+      if (_controller.isOffline) {
+        return NoInternetView(onRetry: () => _controller.refresh());
+      }
+
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -334,16 +363,76 @@ class _MediaListPageState extends State<MediaListPage> {
       color: const Color(0xFF9DBEFF),
 
       child: ListView.builder(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: mediaList.length,
+        // +1 untuk footer (loading / error / akhir daftar).
+        itemCount: mediaList.length + 1,
 
         itemBuilder: (context, index) {
+          if (index == mediaList.length) return _buildListFooter(mediaList);
+
           final media = mediaList[index];
 
           return _mediaListItem(media);
         },
       ),
     );
+  }
+
+  // ============================================================
+  // FOOTER (infinite scroll)
+  // ============================================================
+
+  Widget _buildListFooter(List<MediaModel> mediaList) {
+    if (_controller.isLoadingMore) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 20),
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.4),
+          ),
+        ),
+      );
+    }
+
+    if (_controller.loadMoreError != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          children: [
+            Text(
+              _controller.loadMoreError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.grey, fontSize: 13),
+            ),
+            TextButton.icon(
+              onPressed: _controller.loadMore,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Coba Lagi'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Seluruh daftar sudah tampil (bukan hasil pencarian).
+    if (!_controller.hasMore &&
+        mediaList.isNotEmpty &&
+        _controller.searchQuery.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 20),
+        child: Center(
+          child: Text(
+            'Semua judul sudah ditampilkan.',
+            style: TextStyle(color: Colors.grey, fontSize: 12),
+          ),
+        ),
+      );
+    }
+
+    return const SizedBox(height: 24);
   }
 
   // ============================================================

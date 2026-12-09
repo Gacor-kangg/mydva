@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import '../utils/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
@@ -63,7 +64,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       _email.text = (data['email'] ?? '').toString();
       _loadedEmail = _email.text;
       setState(() { _photoUrl = data['photoUrl']?.toString(); _loading = false; });
-    } catch (e) { if (mounted) { setState(() => _loading = false); _message('Gagal memuat profil: $e'); } }
+    } catch (e) { if (mounted) { setState(() => _loading = false); _message('Gagal memuat profil: ${friendlyError(e)}'); } }
   }
 
   Future<void> _pickPhoto() async {
@@ -84,7 +85,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
         fileName: image.name,
       );
       if (mounted) { setState(() => _photoUrl = url); _message('Foto profil berhasil diperbarui.'); }
-    } catch (e) { if (mounted) _message('Gagal mengunggah foto: $e'); }
+    } catch (e) { if (mounted) _message('Gagal mengunggah foto: ${friendlyError(e)}'); }
     finally { if (mounted) setState(() => _saving = false); }
   }
 
@@ -98,7 +99,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     if (yes != true) return;
     setState(() => _saving = true);
     try { await _service.removeProfilePhoto(); if (mounted) { setState(() => _photoUrl = null); _message('Foto profil dihapus.'); } }
-    catch (e) { if (mounted) _message('Gagal menghapus foto: $e'); }
+    catch (e) { if (mounted) _message('Gagal menghapus foto: ${friendlyError(e)}'); }
     finally { if (mounted) setState(() => _saving = false); }
   }
 
@@ -108,7 +109,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     try {
       await _service.updateProfile(username: _name.text, bio: _bio.text);
       if (mounted) _message('Profil berhasil disimpan.');
-    } catch (e) { if (mounted) _message('Gagal menyimpan profil: $e'); }
+    } catch (e) { if (mounted) _message('Gagal menyimpan profil: ${friendlyError(e)}'); }
     finally { if (mounted) setState(() => _saving = false); }
   }
 
@@ -136,7 +137,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       if (mounted) _message('Permintaan diproses. Jika $newEmail belum dipakai akun lain, link verifikasi akan dikirim ke sana (cek juga folder Spam). Email baru aktif setelah link dibuka.');
     } on FirebaseAuthException catch (e) {
       if (mounted) _message(_emailErrorText(e));
-    } catch (e) { if (mounted) _message('Gagal mengganti email: $e'); }
+    } catch (e) { if (mounted) _message('Gagal mengganti email: ${friendlyError(e)}'); }
     finally { if (mounted) setState(() => _saving = false); }
   }
 
@@ -168,10 +169,10 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: bg,
-    appBar: AppBar(backgroundColor: bg, foregroundColor: Colors.white, title: const Text('SETTINGS', style: TextStyle(fontSize: 13, letterSpacing: 2, fontWeight: FontWeight.w700)),),
+    appBar: AppBar(backgroundColor: bg, foregroundColor: Colors.white, title: const Text('PENGATURAN', style: TextStyle(fontSize: 13, letterSpacing: 2, fontWeight: FontWeight.w700)),),
     body: _loading ? const Center(child: CircularProgressIndicator()) : Center(
       child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: ListView(padding: const EdgeInsets.all(20), children: [
-        _section('PROFILE PHOTO', Column(children: [
+        _section('FOTO PROFIL', Column(children: [
           ClipOval(
             child: SizedBox(
               width: 104,
@@ -201,13 +202,13 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
           ]),
         ])),
         const SizedBox(height: 16),
-        _section('PROFILE INFORMATION', Column(children: [
+        _section('INFORMASI PROFIL', Column(children: [
           _field('Username', _name, maxLength: 30), const SizedBox(height: 14),
-          _field('About', _bio, maxLength: 160, maxLines: 4), const SizedBox(height: 16),
-          Align(alignment: Alignment.centerRight, child: FilledButton(onPressed: _saving ? null : _saveProfile, child: const Text('Save profile'))),
+          _field('Tentang', _bio, maxLength: 160, maxLines: 4), const SizedBox(height: 16),
+          Align(alignment: Alignment.centerRight, child: FilledButton(onPressed: _saving ? null : _saveProfile, child: const Text('Simpan profil'))),
         ])),
         const SizedBox(height: 16),
-        _section('EMAIL ADDRESS', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _section('ALAMAT EMAIL', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _field('Email baru', _email, keyboardType: TextInputType.emailAddress), const SizedBox(height: 8),
           const Text('Kami akan mengirim link verifikasi ke alamat email baru. Perubahan berlaku setelah email diverifikasi.', style: TextStyle(color: muted, fontSize: 12, height: 1.5)),
           const SizedBox(height: 14), Align(alignment: Alignment.centerRight, child: FilledButton.tonal(onPressed: _saving ? null : _changeEmail, child: const Text('Ganti email'))),

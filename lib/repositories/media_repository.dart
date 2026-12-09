@@ -6,6 +6,9 @@ import '../services/api_exception.dart';
 import '../services/kitsu_service.dart';
 import '../services/tmdb_service.dart';
 
+/// Cara penyedia API mengurutkan daftar media.
+enum MediaListMode { popular, topRated, newest }
+
 class MediaRepository {
   final TmdbService _tmdbService;
   final AnilistService _anilistService;
@@ -87,6 +90,92 @@ class MediaRepository {
       anilistResults,
       kitsuResults,
     );
+  }
+
+  // =========================
+  // DAFTAR BERHALAMAN (media list)
+  // =========================
+
+  /// Satu halaman daftar media untuk [type], diurutkan oleh penyedia API:
+  /// - [MediaListMode.popular]  : urutan popularitas/trending penyedia.
+  /// - [MediaListMode.topRated] : rating tertinggi di seluruh katalog penyedia.
+  /// - [MediaListMode.newest]   : paling baru. Untuk Anime/J-Drama/K-Drama,
+  ///   bila [season] diisi, hanya judul yang tayang pada musim itu.
+  /// Halaman dimulai dari 1. Hasil kosong berarti tidak ada halaman lagi.
+  Future<List<MediaModel>> getMediaPage(
+    String type, {
+    required int page,
+    MediaListMode mode = MediaListMode.popular,
+    MediaSeason? season,
+  }) {
+    switch (type) {
+      case 'Film':
+        switch (mode) {
+          case MediaListMode.popular:
+            return _tmdbService.getPopularMovies(page: page);
+          case MediaListMode.topRated:
+            return _tmdbService.getTopRatedMovies(page: page);
+          case MediaListMode.newest:
+            return _tmdbService.getNewestMovies(page: page);
+        }
+
+      case 'Series':
+        switch (mode) {
+          case MediaListMode.popular:
+            return _tmdbService.getPopularSeries(page: page);
+          case MediaListMode.topRated:
+            return _tmdbService.getTopRatedSeries(page: page);
+          case MediaListMode.newest:
+            return _tmdbService.getNewestSeries(page: page);
+        }
+
+      case 'Anime':
+        switch (mode) {
+          case MediaListMode.popular:
+            return getAnime(page: page);
+          case MediaListMode.topRated:
+            return _anilistService.getTopRatedAnime(page: page);
+          case MediaListMode.newest:
+            final current = season ?? MediaSeason.current();
+            return _anilistService.getSeasonalAnime(
+              season: current.anilistName,
+              seasonYear: current.year,
+              page: page,
+            );
+        }
+
+      case 'J-Drama':
+      case 'K-Drama':
+        final isJapan = type == 'J-Drama';
+        final String sortBy;
+        DateTime? from;
+        DateTime? to;
+        switch (mode) {
+          case MediaListMode.popular:
+            sortBy = TmdbService.sortPopular;
+          case MediaListMode.topRated:
+            sortBy = TmdbService.sortTopRated;
+          case MediaListMode.newest:
+            sortBy = TmdbService.sortNewest;
+            from = season?.start;
+            to = season?.end;
+        }
+        return isJapan
+            ? _tmdbService.getJDrama(
+                page: page,
+                sortBy: sortBy,
+                airedFrom: from,
+                airedTo: to,
+              )
+            : _tmdbService.getKDrama(
+                page: page,
+                sortBy: sortBy,
+                airedFrom: from,
+                airedTo: to,
+              );
+    }
+
+    return Future.value(const <MediaModel>[]);
   }
 
   // =========================

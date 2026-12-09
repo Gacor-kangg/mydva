@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../models/media_model.dart';
 import '../repositories/anime_dedup.dart';
 import '../repositories/media_repository.dart';
+import '../services/api_cache.dart';
+import 'no_internet_view.dart';
 import 'app_colors.dart';
 import 'media_detail_page.dart';
 import 'poster_image.dart';
@@ -34,6 +36,7 @@ class _SearchPageState extends State<SearchPage> {
 
   String _query = '';
   bool _loading = false;
+  bool _offline = false;
   bool _failed = false;
   List<MediaModel> _results = [];
 
@@ -112,6 +115,15 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
+  void _retrySearch() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _offline = false;
+    });
+    _search(_query);
+  }
+
   Future<void> _search(String q) async {
     final id = ++_requestId;
     final repo = widget.repository;
@@ -128,10 +140,13 @@ class _SearchPageState extends State<SearchPage> {
     if (!mounted || id != _requestId) return;
 
     final failedAll = responses.every((r) => r == null);
+    final online = failedAll ? await ApiCache.instance.checkOnline() : true;
+    if (!mounted || id != _requestId) return;
 
     setState(() {
       _loading = false;
       _failed = failedAll;
+      _offline = failedAll && !online;
       _results = failedAll
           ? []
           : _merge(
@@ -285,6 +300,10 @@ class _SearchPageState extends State<SearchPage> {
         padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
         child: SearchResultSkeleton(),
       );
+    }
+
+    if (_failed && _offline) {
+      return NoInternetView(onRetry: _retrySearch);
     }
 
     if (_failed) {

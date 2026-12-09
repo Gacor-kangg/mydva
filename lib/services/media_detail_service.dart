@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../config/api_config.dart';
 import '../models/media_detail_model.dart';
 import '../models/media_model.dart';
+import '../utils/labels.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import 'translation_service.dart';
@@ -90,16 +91,16 @@ class MediaDetailService {
         'Type': media.mediaType,
         if (data['number_of_episodes'] != null) 'Episodes': '${data['number_of_episodes']}',
         if (data['number_of_seasons'] != null) 'Seasons': '${data['number_of_seasons']}',
-        if (data['status'] != null) 'Status': data['status'].toString(),
+        if (data['status'] != null) 'Status': Labels.airStatus(data['status'].toString()),
         if (dateStart.isNotEmpty) 'Aired': isMovie || dateEnd.isEmpty ? dateStart : '$dateStart – $dateEnd',
-        if (data['runtime'] != null) 'Duration': '${data['runtime']} min',
+        if (data['runtime'] != null) 'Duration': '${data['runtime']} menit',
         if (data['episode_run_time'] is List && (data['episode_run_time'] as List).isNotEmpty)
-          'Duration': '${(data['episode_run_time'] as List).first} min per ep.',
+          'Duration': '${(data['episode_run_time'] as List).first} menit per episode',
         if (genres.isNotEmpty) 'Genres': genres,
         if (companies.isNotEmpty) 'Production Companies': companies,
         if (networks.isNotEmpty) 'Networks': networks,
         if (data['original_language'] != null) 'Original Language': data['original_language'].toString().toUpperCase(),
-        if (data['adult'] != null) 'Adult': data['adult'] == true ? 'Yes' : 'No',
+        if (data['adult'] != null) 'Adult': data['adult'] == true ? 'Ya' : 'Tidak',
       };
       final tmdbVotes = data['vote_count'] is num
           ? (data['vote_count'] as num).toInt()
@@ -176,11 +177,11 @@ class MediaDetailService {
       final info = <String, String>{
         if (data['format'] != null) 'Type': data['format'].toString(),
         if (data['episodes'] != null) 'Episodes': data['episodes'].toString(),
-        if (data['status'] != null) 'Status': data['status'].toString().replaceAll('_', ' '),
+        if (data['status'] != null) 'Status': Labels.airStatus(data['status'].toString()),
         if (date(data['startDate']) .isNotEmpty) 'Aired': '${date(data['startDate'])} – ${date(data['endDate']).isEmpty ? '?' : date(data['endDate'])}',
         if (data['season'] != null) 'Premiered': '${data['season']} ${data['seasonYear'] ?? ''}'.trim(),
         if (airing != null) 'Next Episode': 'Episode ${airing['episode']}',
-        if (data['duration'] != null) 'Duration': '${data['duration']} min per ep.',
+        if (data['duration'] != null) 'Duration': '${data['duration']} menit per episode',
         if (data['source'] != null) 'Source': data['source'].toString().replaceAll('_', ' '),
         if (data['genres'] is List && (data['genres'] as List).isNotEmpty) 'Genres': (data['genres'] as List).join(', '),
         if (tags.isNotEmpty) 'Themes': tags.whereType<Map<String, dynamic>>().where((t) => (t['rank'] as num? ?? 0) >= 50).map((t) => t['name'].toString()).join(', '),
@@ -219,9 +220,9 @@ class MediaDetailService {
       final info = <String, String>{
         if (a['showType'] != null) 'Type': a['showType'].toString(),
         if (a['episodeCount'] != null) 'Episodes': a['episodeCount'].toString(),
-        if (a['status'] != null) 'Status': a['status'].toString(),
+        if (a['status'] != null) 'Status': Labels.airStatus(a['status'].toString()),
         if (a['startDate'] != null) 'Aired': '${a['startDate']} – ${a['endDate'] ?? '?'}',
-        if (a['episodeLength'] != null) 'Duration': '${a['episodeLength']} min per ep.',
+        if (a['episodeLength'] != null) 'Duration': '${a['episodeLength']} menit per episode',
         if (a['ageRating'] != null) 'Rating': '${a['ageRating']} ${a['ageRatingGuide'] ?? ''}'.trim(),
       };
       final originalSynopsis = a['synopsis']?.toString();

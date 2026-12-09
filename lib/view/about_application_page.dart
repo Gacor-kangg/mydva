@@ -86,7 +86,7 @@ class AboutApplicationPage extends StatelessWidget {
         elevation: 0,
         centerTitle: true,
         title: const Text(
-          'About Application',
+          'Tentang Aplikasi',
           style: TextStyle(fontWeight: FontWeight.w600),
         ),
         bottom: const PreferredSize(
