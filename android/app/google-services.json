@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "916953063146-hleekioif7an43hasvve41g7nmb5lh5b.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mydva.app",
+            "certificate_hash": "f7b5f8f6849c7c860aea77000eb748e91ebd6ee3"
+          }
+        },
+        {
           "client_id": "916953063146-v0q5n2e2svjuu6sjqbk71voa2gc08n4p.apps.googleusercontent.com",
           "client_type": 3
         }

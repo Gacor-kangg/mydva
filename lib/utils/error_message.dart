@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -37,6 +36,8 @@ String friendlyError(Object? error) {
         return 'Data tidak ditemukan.';
       case 'unauthenticated':
         return 'Silakan login terlebih dahulu.';
+      case 'failed-precondition':
+        return 'Konfigurasi database belum lengkap (indeks Firestore belum dibuat). Hubungi pengembang aplikasi.';
       default:
         return 'Terjadi kesalahan pada server. Silakan coba lagi.';
     }
@@ -56,6 +57,14 @@ String friendlyError(Object? error) {
   }
 
   final text = error.toString();
+
+  // Pesan buatan sendiri: throw Exception('Ukuran foto maksimal 5 MB.').
+  // Awalan "Exception: " dibuang dan isinya ditampilkan apa adanya.
+  if (error is Exception && text.startsWith('Exception: ')) {
+    final message = text.substring('Exception: '.length).trim();
+    if (message.isNotEmpty) return message;
+  }
+
   if (text.contains('SocketException') || text.contains('Failed host lookup')) {
     return 'Koneksi bermasalah. Periksa internet Anda lalu coba lagi.';
   }

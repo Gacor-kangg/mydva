@@ -63,16 +63,9 @@ class AuthService {
     return credential;
   }
 
-  Future<UserCredential> _googleCredential() async {
-    // Web: tetap pakai popup.
-    if (kIsWeb) {
-      final provider = GoogleAuthProvider()
-        ..addScope('email')
-        ..setCustomParameters({'prompt': 'select_account'});
-      return _auth.signInWithPopup(provider);
-    }
-
-    // Android/iOS: login Google native (tanpa browser).
+  /// Kredensial Google (Android/iOS) lewat login native. Dipakai untuk login
+  /// dan untuk autentikasi ulang (mis. sebelum hapus akun).
+  Future<AuthCredential> googleAuthCredential() async {
     final signIn = GoogleSignIn.instance;
     if (!_googleInitialized) {
       await signIn.initialize(serverClientId: _serverClientId);
@@ -100,8 +93,20 @@ class AuthService {
       );
     }
 
-    final oauthCredential = GoogleAuthProvider.credential(idToken: idToken);
-    return _auth.signInWithCredential(oauthCredential);
+    return GoogleAuthProvider.credential(idToken: idToken);
+  }
+
+  Future<UserCredential> _googleCredential() async {
+    // Web: tetap pakai popup.
+    if (kIsWeb) {
+      final provider = GoogleAuthProvider()
+        ..addScope('email')
+        ..setCustomParameters({'prompt': 'select_account'});
+      return _auth.signInWithPopup(provider);
+    }
+
+    // Android/iOS: login Google native (tanpa browser).
+    return _auth.signInWithCredential(await googleAuthCredential());
   }
 
   Future<UserCredential> signInWithGoogle() async {

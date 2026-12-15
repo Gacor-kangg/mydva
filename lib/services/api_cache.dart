@@ -86,7 +86,7 @@ class ApiCache {
     }();
   }
 
-  Future<_CacheEntry?> read(String key) async {
+  Future<_CacheEntry?> _read(String key) async {
     final cached = _memory.remove(key);
     if (cached != null) {
       _memory[key] = cached; // tandai baru dipakai
@@ -245,7 +245,7 @@ class CacheInterceptor extends Interceptor {
     final key = ApiCache.keyFor(options);
     options.extra[_keyField] = key;
 
-    final entry = await _cache.read(key);
+    final entry = await _cache._read(key);
     if (entry != null) {
       final age = entry.age;
       final usable = age <= ApiCache.freshFor ||
@@ -305,7 +305,7 @@ class CacheInterceptor extends Interceptor {
   ) async {
     final key = err.requestOptions.extra[_keyField] as String?;
     if (key != null && _canFallBack(err)) {
-      final entry = await _cache.read(key);
+      final entry = await _cache._read(key);
       if (entry != null && entry.age <= ApiCache.staleFor) {
         return handler.resolve(_asResponse(err.requestOptions, entry));
       }

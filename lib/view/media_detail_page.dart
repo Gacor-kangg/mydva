@@ -22,6 +22,8 @@ import 'dart:async';
   import '../services/my_list_service.dart';
   import '../services/user_service.dart';
   import '../utils/labels.dart';
+  import '../services/moderation_service.dart';
+  import 'report_dialog.dart';
   import 'poster_image.dart';
   import 'ui_effects.dart';
 
@@ -159,6 +161,14 @@ import 'dart:async';
     // status ini (kalau tidak, tombol Show/Read more langsung tereset).
     final Set<String> _revealedSpoilerIds = {};
     final Set<String> _expandedReviewIds = {};
+
+    // Moderasi: konten dari pengguna yang diblokir dan konten yang sudah
+    // dilaporkan disembunyikan dari tampilan.
+    final ModerationService _moderation = ModerationService();
+    Set<String> _blockedUids = {};
+    Set<String> _hiddenIds = {};
+    StreamSubscription<Set<String>>? _blockedSub;
+    StreamSubscription<Set<String>>? _hiddenSub;
     final TextEditingController _reviewController = TextEditingController();
     // Feedback disimpan permanen di Cloud Firestore.
     final TextEditingController _commentController = TextEditingController();
@@ -197,6 +207,7 @@ import 'dart:async';
       _loadApiDetail();
       _loadMyList();
       _loadUsername();
+      _listenModeration();
     }
 
     void _handleProgressFocus() {
@@ -396,8 +407,29 @@ import 'dart:async';
       _showMessage(error ?? 'Dihapus dari My List.');
     }
 
+    void _listenModeration() {
+      _blockedSub = _moderation.blockedUids().listen(
+        (ids) {
+          if (mounted) setState(() => _blockedUids = ids);
+        },
+        onError: (_) {},
+      );
+      _hiddenSub = _moderation.hiddenIds().listen(
+        (ids) {
+          if (mounted) setState(() => _hiddenIds = ids);
+        },
+        onError: (_) {},
+      );
+    }
+
+    /// False bila konten berasal dari pengguna yang diblokir atau sudah dilaporkan.
+    bool _isVisible(String authorUid, String contentId) =>
+        !_blockedUids.contains(authorUid) && !_hiddenIds.contains(contentId);
+
     @override
     void dispose() {
+      _blockedSub?.cancel();
+      _hiddenSub?.cancel();
       _progressFocus.removeListener(_handleProgressFocus);
 
       _reviewController.dispose();
@@ -1602,7 +1634,7 @@ import 'dart:async';
               helpful: voters.length,
               helpedByMe: _uid != null && voters.contains(_uid),
             );
-          }).toList();
+          }).where((r) => _isVisible(r.uid, r.id)).toList();
           if (_sort == 'Most Helpful')
             reviews.sort((a, b) => b.helpful.compareTo(a.helpful));
           return Column(
@@ -1806,6 +1838,126 @@ import 'dart:async';
       ),
     );
 
+    /// Menu untuk konten milik orang lain: laporkan atau blokir penulisnya.
+    Widget _reportMenu({
+      required String uid,
+      required String username,
+      required VoidCallback onReport,
+    }) => SizedBox(
+      width: 32,
+      height: 32,
+      child: PopupMenuButton<String>(
+        tooltip: 'Opsi',
+        color: cardColor,
+        padding: EdgeInsets.zero,
+        iconSize: 20,
+        splashRadius: 18,
+        offset: const Offset(0, 34),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: borderColor),
+        ),
+        icon: const Icon(Icons.more_vert, color: mutedText, size: 20),
+        onSelected: (value) {
+          if (value == 'report') onReport();
+          if (value == 'block') _blockUser(uid, username);
+        },
+        itemBuilder: (context) => const [
+          PopupMenuItem(
+            value: 'report',
+            child: Row(
+              children: [
+                Icon(Icons.flag_outlined, size: 18, color: Colors.white70),
+                SizedBox(width: 10),
+                Text('Laporkan', style: TextStyle(color: Colors.white)),
+              ],
+            ),
+          ),
+          PopupMenuItem(
+            value: 'block',
+            child: Row(
+              children: [
+                Icon(Icons.block, size: 18, color: Color(0xFFE57373)),
+                SizedBox(width: 10),
+                Text(
+                  'Blokir pengguna',
+                  style: TextStyle(color: Color(0xFFE57373)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    Future<void> _report({
+      required String type,
+      required String targetId,
+      required String targetUid,
+      String? discussionId,
+    }) async {
+      final result = await showDialog<ReportResult>(
+        context: context,
+        builder: (_) => const ReportDialog(),
+      );
+      if (result == null) return;
+
+      try {
+        await _moderation.reportContent(
+          mediaKey: widget.media.mediaKey,
+          targetType: type,
+          targetId: targetId,
+          targetUid: targetUid,
+          discussionId: discussionId,
+          reason: result.reason,
+          details: result.details,
+        );
+        _showMessage('Laporan terkirim. Konten ini disembunyikan dari tampilan Anda.');
+      } catch (error) {
+        _showMessage('Gagal mengirim laporan: ${friendlyError(error)}');
+      }
+    }
+
+    Future<void> _blockUser(String uid, String username) async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: panelColor,
+          title: Text(
+            'Blokir $username?',
+            style: const TextStyle(color: Colors.white),
+          ),
+          content: const Text(
+            'Review, diskusi, dan balasan dari pengguna ini tidak akan '
+            'ditampilkan lagi. Anda bisa membuka blokir kapan saja lewat '
+            'Pengaturan.',
+            style: TextStyle(color: Color(0xFFB8B8BD), height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF963434),
+              ),
+              child: const Text('Blokir'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+
+      try {
+        await _moderation.blockUser(uid: uid, username: username);
+        _showMessage('$username diblokir. Kelola di Pengaturan.');
+      } catch (error) {
+        _showMessage('Gagal memblokir pengguna: ${friendlyError(error)}');
+      }
+    }
+
     Future<void> _editReview(_Review review) async {
       final text = await _editTextDialog(
         title: 'Edit review',
@@ -1977,6 +2129,17 @@ import 'dart:async';
                     _ownerMenu(
                       onEdit: () => _editReview(r),
                       onDelete: () => _deleteReview(r),
+                    ),
+                  ] else if (_uid != null && r.uid.isNotEmpty) ...[
+                    const SizedBox(width: 4),
+                    _reportMenu(
+                      uid: r.uid,
+                      username: r.user,
+                      onReport: () => _report(
+                        type: 'review',
+                        targetId: r.id,
+                        targetUid: r.uid,
+                      ),
                     ),
                   ],
                 ],
@@ -2162,7 +2325,7 @@ import 'dart:async';
               text: '${d['text'] ?? ''}',
               date: ts is Timestamp ? ts.toDate() : DateTime.now(),
             );
-          }).toList();
+          }).where((c) => _isVisible(c.uid, c.id)).toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2256,7 +2419,14 @@ import 'dart:async';
             StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _feedback.replies(widget.media.mediaKey, c.id),
               builder: (context, snapshot) {
-                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                final replyDocs =
+                    (snapshot.data?.docs ??
+                            const <QueryDocumentSnapshot<Map<String, dynamic>>>[])
+                        .where(
+                          (doc) => _isVisible('${doc.data()['uid'] ?? ''}', doc.id),
+                        )
+                        .toList();
+                if (replyDocs.isEmpty) {
                   return const SizedBox.shrink();
                 }
 
@@ -2271,7 +2441,7 @@ import 'dart:async';
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final doc in snapshot.data!.docs)
+                      for (final doc in replyDocs)
                         Builder(
                           builder: (_) {
                             final d = doc.data();
@@ -2393,6 +2563,20 @@ import 'dart:async';
                       _ownerMenu(
                         onEdit: () => _editComment(c),
                         onDelete: () => _deleteComment(c),
+                      ),
+                    ] else if (_uid != null && c.uid.isNotEmpty) ...[
+                      const SizedBox(width: 4),
+                      _reportMenu(
+                        uid: c.uid,
+                        username: c.user,
+                        onReport: () => _report(
+                          type: c.parentDiscussionId == null
+                              ? 'discussion'
+                              : 'reply',
+                          targetId: c.id,
+                          targetUid: c.uid,
+                          discussionId: c.parentDiscussionId,
+                        ),
                       ),
                     ],
                   ],

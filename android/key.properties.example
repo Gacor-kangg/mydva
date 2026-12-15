@@ -1,0 +1,7 @@
+# Salin menjadi android/key.properties lalu isi. JANGAN di-commit (sudah ada di .gitignore).
+# storeFile: gunakan path absolut dengan garis miring biasa (/), atau path relatif
+# terhadap folder android/app.
+storePassword=ISI_PASSWORD_KEYSTORE
+keyPassword=ISI_PASSWORD_KEY
+keyAlias=upload
+storeFile=D:/keystore/mydva-upload-keystore.jks

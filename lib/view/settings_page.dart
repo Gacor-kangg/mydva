@@ -5,6 +5,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/user_service.dart';
+import '../services/account_service.dart';
+import 'blocked_users_page.dart';
+import 'delete_account_dialog.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -21,6 +24,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   static const Color muted = Color(0xFF8E8E93);
 
   final _service = UserService();
+  final _account = AccountService();
   final _name = TextEditingController();
   final _bio = TextEditingController();
   final _email = TextEditingController();
@@ -45,6 +49,58 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   /// Dipanggil saat kembali ke aplikasi: ambil email terbaru dari server dan
   /// perbarui kolom email bila email akun sudah berganti.
+  Future<void> _deleteAccount() async {
+    final request = await showDialog<DeleteAccountRequest>(
+      context: context,
+      builder: (_) => DeleteAccountDialog(method: _account.signInMethod),
+    );
+    if (request == null || !mounted) return;
+
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    // Dialog proses (tanpa controller, aman ditutup kapan saja).
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: Color(0xFF151516),
+          content: Row(
+            children: [
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.4),
+              ),
+              SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  'Menghapus akun dan data Anda...',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    try {
+      await _account.deleteAccount(password: request.password);
+      // Tutup dialog proses dan semua halaman: AuthGate menampilkan login.
+      navigator.popUntil((route) => route.isFirst);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Akun Anda telah dihapus.')),
+      );
+    } catch (error) {
+      debugPrint('Hapus akun gagal: $error');
+      if (navigator.canPop()) navigator.pop(); // tutup dialog proses
+      if (mounted) _message('Gagal menghapus akun: ${friendlyError(error)}');
+    }
+  }
+
   Future<void> _refreshEmail() async {
     final result = await _service.refreshCurrentUser();
     final email = FirebaseAuth.instance.currentUser?.email;
@@ -212,6 +268,22 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
           _field('Email baru', _email, keyboardType: TextInputType.emailAddress), const SizedBox(height: 8),
           const Text('Kami akan mengirim link verifikasi ke alamat email baru. Perubahan berlaku setelah email diverifikasi.', style: TextStyle(color: muted, fontSize: 12, height: 1.5)),
           const SizedBox(height: 14), Align(alignment: Alignment.centerRight, child: FilledButton.tonal(onPressed: _saving ? null : _changeEmail, child: const Text('Ganti email'))),
+        ])),
+        const SizedBox(height: 16),
+        _section('KEAMANAN DAN PRIVASI', Row(children: [
+          const Expanded(child: Text('Pengguna yang Anda blokir tidak akan terlihat di review dan diskusi.', style: TextStyle(color: muted, fontSize: 12, height: 1.5))),
+          const SizedBox(width: 12),
+          OutlinedButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BlockedUsersPage())), child: const Text('Kelola')),
+        ])),
+        const SizedBox(height: 16),
+        _section('HAPUS AKUN', Row(children: [
+          const Expanded(child: Text('Menghapus akun dan seluruh data Anda secara permanen.', style: TextStyle(color: muted, fontSize: 12, height: 1.5))),
+          const SizedBox(width: 12),
+          OutlinedButton(
+            onPressed: _deleteAccount,
+            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE57373), side: const BorderSide(color: Color(0xFF963434))),
+            child: const Text('Hapus akun'),
+          ),
         ])),
         if (_saving) const Padding(padding: EdgeInsets.only(top: 18), child: LinearProgressIndicator()),
       ])),

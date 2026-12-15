@@ -65,11 +65,11 @@ class AnimeDedup {
   /// Tahun dipakai supaya adaptasi live-action/remake berjudul mirip tidak
   /// ikut terbuang.
   static bool matches(MediaModel item, AnimeIndex index) {
-    if (index.entries.isEmpty) return false;
+    if (index.isEmpty) return false;
     final candidate = _Entry.of(item);
     final year = item.releaseYear;
 
-    for (final entry in index.entries) {
+    for (final entry in index._entries) {
       final other = entry.year;
 
       // 1. judul persis
@@ -104,14 +104,16 @@ class AnimeDedup {
     Iterable<MediaModel> anilist,
   ) {
     final index = buildIndex(anilist);
-    if (index.entries.isEmpty) return items;
+    if (index.isEmpty) return items;
     return items.where((item) => !matches(item, index)).toList();
   }
 }
 
 class AnimeIndex {
-  AnimeIndex._(this.entries);
-  final List<_Entry> entries;
+  AnimeIndex._(this._entries);
+  final List<_Entry> _entries;
+
+  bool get isEmpty => _entries.isEmpty;
 }
 
 class _Entry {

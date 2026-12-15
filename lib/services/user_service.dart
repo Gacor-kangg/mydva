@@ -149,9 +149,12 @@ class UserService {
     if (bytes.length > 5 * 1024 * 1024) {
       throw Exception('Ukuran foto maksimal 5 MB.');
     }
-    if (CloudinaryConfig.cloudName == 'ISI_CLOUD_NAME' ||
-        CloudinaryConfig.uploadPreset == 'ISI_UNSIGNED_PRESET') {
-      throw Exception('Konfigurasi Cloudinary belum diisi.');
+    if (CloudinaryConfig.cloudName.isEmpty ||
+        CloudinaryConfig.uploadPreset.isEmpty) {
+      throw Exception(
+        'Konfigurasi Cloudinary belum diisi. Tambahkan CLOUDINARY_CLOUD_NAME '
+        'dan CLOUDINARY_UPLOAD_PRESET ke env.json, lalu jalankan ulang aplikasi.',
+      );
     }
 
     final uri = Uri.parse(
