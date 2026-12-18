@@ -200,12 +200,30 @@ class ApiCache {
 
   // FNV-1a 64-bit, hasil hex (aman dipakai sebagai nama berkas).
   static String _fnv1a(String text) {
-    var hash = 0xcbf29ce484222325;
-    for (final byte in utf8.encode(text)) {
-      hash ^= byte;
-      hash *= 0x100000001b3;
+    final bytes = utf8.encode(text);
+    final a = _fnv32(bytes, 0x811c9dc5);
+    final b = _fnv32(bytes, 0x9747b28c);
+    return a.toRadixString(16).padLeft(8, '0') +
+        b.toRadixString(16).padLeft(8, '0');
+  }
+
+  static int _fnv32(List<int> bytes, int seed) {
+    var hash = seed;
+    for (final byte in bytes) {
+      hash = _mul32(hash ^ byte, 0x01000193);
     }
-    return hash.toRadixString(16).replaceAll('-', 'n');
+    return hash;
+  }
+
+  // Perkalian modulo 2^32 yang aman di web (semua hasil antara < 2^53).
+  static int _mul32(int a, int b) {
+    final ah = (a >> 16) & 0xffff;
+    final al = a & 0xffff;
+    final bh = (b >> 16) & 0xffff;
+    final bl = b & 0xffff;
+    final low = al * bl;
+    final mid = ((ah * bl + al * bh) & 0xffff) * 0x10000;
+    return (low + mid) & 0xffffffff;
   }
 }
 

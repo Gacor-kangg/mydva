@@ -17,6 +17,7 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
+  late final Stream<User?> _authStream = _controller.authStateChanges();
   final AuthController _controller = AuthController(
     repository: AuthRepository(service: AuthService()),
   );
@@ -96,22 +97,28 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     navigator.popUntil((route) => route.isFirst);
   }
 
-  @override
+    @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: _controller.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
+    return ValueListenableBuilder<bool>(
+      valueListenable: AuthService.registering,
+      builder: (context, registering, _) {
+        return StreamBuilder<User?>(
+          stream: _authStream,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
 
-        if (snapshot.hasError) {
-          return const LoginPage();
-        }
+            // Saat mendaftar, tetap di LoginPage walau akun baru sempat login.
+            if (registering || snapshot.hasError) return const LoginPage();
 
-        return snapshot.data == null ? const LoginPage() : const HomePage();
+            return snapshot.data == null
+                ? const LoginPage()
+                : const HomePage();
+          },
+        );
       },
     );
   }

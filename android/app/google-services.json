@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "916953063146-55o1qcjt6reo4gptd1ufiiudsg4vekra.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mydva.app",
+            "certificate_hash": "b55457e37f833be1e9ea68297a72117568ab5bb2"
+          }
+        },
+        {
           "client_id": "916953063146-8f9flt01dnbcv6hkbhpa5of7cqsj277r.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

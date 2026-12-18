@@ -1,15 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, ValueNotifier, debugPrint;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
 class AuthService {
   // Web client ID (client_type 3) dari google-services.json.
   static const String _serverClientId =
       '916953063146-v0q5n2e2svjuu6sjqbk71voa2gc08n4p.apps.googleusercontent.com';
 
   static bool _googleInitialized = false;
-
+  static final ValueNotifier<bool> registering = ValueNotifier<bool>(false);
+  
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
 
@@ -31,36 +31,51 @@ class AuthService {
     );
   }
 
-  Future<UserCredential> register({
+    Future<UserCredential> register({
     required String username,
     required String email,
     required String password,
   }) async {
-    final credential = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
-
-    final user = credential.user;
-    if (user == null) {
-      throw FirebaseAuthException(
-        code: 'user-not-found',
-        message: 'Akun berhasil dibuat, tetapi data pengguna tidak ditemukan.',
+    registering.value = true;
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
       );
+
+      final user = credential.user;
+      if (user == null) {
+        throw FirebaseAuthException(
+          code: 'user-not-found',
+          message: 'Akun berhasil dibuat, tetapi data pengguna tidak ditemukan.',
+        );
+      }
+
+      await user.updateDisplayName(username.trim());
+      await _firestore.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'username': username.trim(),
+        'email': email.trim(),
+        'photoUrl': user.photoURL,
+        'provider': 'password',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      return credential;
+    } finally {
+      // Apa pun hasilnya, jangan biarkan sesi tersisa setelah daftar.
+      try {
+        if (_auth.currentUser != null) await _auth.signOut();
+      } catch (_) {}
+      // Tunggu sampai status "belum login" benar-benar terkirim sebelum
+      // AuthGate diizinkan bereaksi lagi.
+      await _auth
+          .authStateChanges()
+          .firstWhere((u) => u == null)
+          .timeout(const Duration(seconds: 3), onTimeout: () => null);
+      registering.value = false;
     }
-
-    await user.updateDisplayName(username.trim());
-    await _firestore.collection('users').doc(user.uid).set({
-      'uid': user.uid,
-      'username': username.trim(),
-      'email': email.trim(),
-      'photoUrl': user.photoURL,
-      'provider': 'password',
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-
-    return credential;
   }
 
   /// Kredensial Google (Android/iOS) lewat login native. Dipakai untuk login
@@ -76,15 +91,32 @@ class AuthService {
     try {
       account = await signIn.authenticate();
     } on GoogleSignInException catch (e) {
+      debugPrint(
+        'Google sign-in gagal: code=${e.code}, description=${e.description}',
+      );
+      final description = (e.description ?? '').toLowerCase();
       if (e.code == GoogleSignInExceptionCode.canceled) {
+        if (description.contains('reauth')) {
+          throw FirebaseAuthException(
+            code: 'google-reauth-failed',
+            message: 'Akun Google di perangkat perlu diverifikasi ulang.',
+          );
+        }
         throw FirebaseAuthException(
           code: 'popup-closed-by-user',
           message: 'Login Google dibatalkan.',
         );
       }
+      if (e.code == GoogleSignInExceptionCode.clientConfigurationError ||
+          e.code == GoogleSignInExceptionCode.providerConfigurationError) {
+        throw FirebaseAuthException(
+          code: 'invalid-credential',
+          message:
+              'Konfigurasi login Google salah (cek SHA-1 dan client ID di Firebase).',
+        );
+      }
       rethrow;
     }
-
     final idToken = account.authentication.idToken;
     if (idToken == null) {
       throw FirebaseAuthException(
@@ -97,16 +129,20 @@ class AuthService {
   }
 
   Future<UserCredential> _googleCredential() async {
-    // Web: tetap pakai popup.
-    if (kIsWeb) {
-      final provider = GoogleAuthProvider()
-        ..addScope('email')
-        ..setCustomParameters({'prompt': 'select_account'});
-      return _auth.signInWithPopup(provider);
-    }
+    final provider = GoogleAuthProvider()
+      ..addScope('email')
+      ..setCustomParameters({'prompt': 'select_account'});
 
-    // Android/iOS: login Google native (tanpa browser).
-    return _auth.signInWithCredential(await googleAuthCredential());
+    if (kIsWeb) return _auth.signInWithPopup(provider);
+
+    try {
+      return await _auth.signInWithCredential(await googleAuthCredential());
+    } on FirebaseAuthException catch (e) {
+      // Hanya beralih ke alur browser bila akun di perangkat gagal reauth.
+      // Pembatalan asli oleh pengguna tidak memicu browser.
+      if (e.code != 'google-reauth-failed') rethrow;
+      return _auth.signInWithProvider(provider);
+    }
   }
 
   Future<UserCredential> signInWithGoogle() async {

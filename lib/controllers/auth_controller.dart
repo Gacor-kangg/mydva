@@ -37,8 +37,6 @@ class AuthController {
         email: email,
         password: password,
       );
-      // Pendaftaran tidak langsung membuka Home; pengguna diminta login.
-      await _repository.signOut();
       return null;
     } on FirebaseAuthException catch (error) {
       return _messageFor(error);
@@ -54,7 +52,7 @@ class AuthController {
     } on FirebaseAuthException catch (error) {
       if (error.code == 'popup-closed-by-user' ||
           error.code == 'cancelled-popup-request') {
-        return 'Login Google dibatalkan.';
+      return error.message ?? 'Login Google dibatalkan.';
       }
       return _messageFor(error);
     } catch (e, st) {
