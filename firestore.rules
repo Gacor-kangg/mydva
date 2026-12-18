@@ -1,0 +1,266 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // FUNGSI BANTU
+    // ---------------------------------------------------------------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function validText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function validUsername(value) {
+      return value is string && value.size() <= 60;
+    }
+
+    function validScore(value) {
+      return value is int && value >= 1 && value <= 10;
+    }
+
+    // Pada daftar helpfulBy, pengguna hanya boleh menambah atau menghapus
+    // uid MILIKNYA SENDIRI (tidak boleh menambah uid orang lain atau
+    // menghapus vote orang lain).
+    function onlyCallerToggled(oldList, newList) {
+      return newList is list
+        && newList.size() <= 5000
+        && newList.size() == newList.toSet().size()
+        && newList.toSet().difference(oldList.toSet()).hasOnly([request.auth.uid])
+        && oldList.toSet().difference(newList.toSet()).hasOnly([request.auth.uid]);
+    }
+
+    // ---------------------------------------------------------------
+    // USER PROFILE DAN MY LIST (hanya pemilik)
+    // ---------------------------------------------------------------
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /mylist/{mediaKey} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Pengguna yang diblokir (hanya pemilik).
+      match /blocked/{blockedUid} {
+        allow read, delete: if isOwner(userId);
+
+        allow create, update: if isOwner(userId)
+                              && blockedUid != userId
+                              && request.resource.data.keys().hasOnly(['uid', 'username', 'createdAt'])
+                              && request.resource.data.uid == blockedUid
+                              && validUsername(request.resource.data.username)
+                              && request.resource.data.createdAt == request.time;
+      }
+
+      // Konten yang sudah dilaporkan, disembunyikan dari tampilan pelapor.
+      match /hidden/{targetId} {
+        allow read, delete: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+                      && request.resource.data.keys().hasOnly(['targetId', 'targetType', 'createdAt'])
+                      && request.resource.data.targetId == targetId
+                      && request.resource.data.targetType in ['review', 'discussion', 'reply']
+                      && request.resource.data.createdAt == request.time;
+      }
+    }
+
+    // ---------------------------------------------------------------
+    // PUBLIC PROFILES (semua pengguna login boleh baca, hanya pemilik tulis)
+    // ---------------------------------------------------------------
+    match /public_profiles/{userId} {
+      allow read: if signedIn();
+
+      allow create, update: if isOwner(userId)
+                            && (!('username' in request.resource.data)
+                                || validUsername(request.resource.data.username));
+
+      allow delete: if isOwner(userId);
+    }
+
+    // ---------------------------------------------------------------
+    // MEDIA FEEDBACK
+    // ---------------------------------------------------------------
+    match /media_feedback/{mediaKey} {
+
+      // REVIEWS
+      match /reviews/{reviewId} {
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+                      && request.resource.data.keys().hasOnly([
+                           'uid', 'username', 'text', 'spoiler', 'score',
+                           'helpfulBy', 'createdAt', 'updatedAt'])
+                      && request.resource.data.keys().hasAll([
+                           'uid', 'username', 'text', 'spoiler',
+                           'helpfulBy', 'createdAt', 'updatedAt'])
+                      && request.resource.data.uid == request.auth.uid
+                      && validUsername(request.resource.data.username)
+                      && validText(request.resource.data.text, 5000)
+                      && request.resource.data.spoiler is bool
+                      && (request.resource.data.get('score', null) == null
+                          || validScore(request.resource.data.score))
+                      && request.resource.data.helpfulBy == []
+                      && request.resource.data.createdAt == request.time
+                      && request.resource.data.updatedAt == request.time;
+
+        allow update: if signedIn()
+                      && (
+                        // Pemilik mengubah isi review
+                        (
+                          resource.data.uid == request.auth.uid
+                          && request.resource.data.diff(resource.data)
+                               .affectedKeys().hasOnly(['text', 'spoiler', 'score', 'updatedAt'])
+                          && validText(request.resource.data.text, 5000)
+                          && request.resource.data.spoiler is bool
+                          && (request.resource.data.get('score', null) == null
+                              || validScore(request.resource.data.score))
+                          && request.resource.data.updatedAt == request.time
+                        )
+                        ||
+                        // Pengguna lain menandai "helpful" (hanya uid sendiri)
+                        (
+                          request.resource.data.diff(resource.data)
+                            .affectedKeys().hasOnly(['helpfulBy'])
+                          && onlyCallerToggled(
+                               resource.data.get('helpfulBy', []),
+                               request.resource.data.helpfulBy)
+                        )
+                      );
+
+        allow delete: if signedIn()
+                      && resource.data.uid == request.auth.uid;
+      }
+
+      // DISCUSSIONS
+      match /discussions/{discussionId} {
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+                      && request.resource.data.keys().hasOnly([
+                           'uid', 'username', 'text', 'createdAt', 'updatedAt'])
+                      && request.resource.data.keys().hasAll([
+                           'uid', 'username', 'text', 'createdAt', 'updatedAt'])
+                      && request.resource.data.uid == request.auth.uid
+                      && validUsername(request.resource.data.username)
+                      && validText(request.resource.data.text, 2000)
+                      && request.resource.data.createdAt == request.time
+                      && request.resource.data.updatedAt == request.time;
+
+        allow update: if signedIn()
+                      && resource.data.uid == request.auth.uid
+                      && request.resource.data.diff(resource.data)
+                           .affectedKeys().hasOnly(['text', 'updatedAt'])
+                      && validText(request.resource.data.text, 2000)
+                      && request.resource.data.updatedAt == request.time;
+
+        allow delete: if signedIn()
+                      && resource.data.uid == request.auth.uid;
+
+        // REPLIES
+        match /replies/{replyId} {
+          allow read: if signedIn();
+
+          allow create: if signedIn()
+                        && request.resource.data.keys().hasOnly([
+                             'uid', 'username', 'text', 'createdAt', 'updatedAt'])
+                        && request.resource.data.keys().hasAll([
+                             'uid', 'username', 'text', 'createdAt', 'updatedAt'])
+                        && request.resource.data.uid == request.auth.uid
+                        && validUsername(request.resource.data.username)
+                        && validText(request.resource.data.text, 2000)
+                        && request.resource.data.createdAt == request.time
+                        && request.resource.data.updatedAt == request.time;
+
+          allow update: if signedIn()
+                        && resource.data.uid == request.auth.uid
+                        && request.resource.data.diff(resource.data)
+                             .affectedKeys().hasOnly(['text', 'updatedAt'])
+                        && validText(request.resource.data.text, 2000)
+                        && request.resource.data.updatedAt == request.time;
+
+          // Pemilik balasan, atau pemilik diskusi, boleh menghapus balasan.
+          allow delete: if signedIn()
+                        && (
+                          resource.data.uid == request.auth.uid
+                          || get(/databases/$(database)/documents/media_feedback/$(mediaKey)/discussions/$(discussionId)).data.uid == request.auth.uid
+                        );
+        }
+      }
+
+      // RATINGS
+      match /ratings/{uid} {
+        allow read: if signedIn();
+
+        allow create, update: if isOwner(uid)
+                              && request.resource.data.keys().hasOnly(['uid', 'score', 'updatedAt'])
+                              && request.resource.data.uid == request.auth.uid
+                              && validScore(request.resource.data.score)
+                              && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ---------------------------------------------------------------
+    // LAPORAN KONTEN
+    // Pengguna hanya bisa MEMBUAT laporan (satu laporan per konten per
+    // pengguna, karena ID dokumen = uidPelapor_idKonten). Tidak bisa dibaca,
+    // diubah, atau dihapus dari aplikasi; admin memeriksanya di Firebase Console.
+    // ---------------------------------------------------------------
+    match /reports/{reportId} {
+      allow create: if signedIn()
+                    && request.resource.data.targetId is string
+                    && reportId == request.auth.uid + '_' + request.resource.data.targetId
+                    && request.resource.data.keys().hasOnly([
+                         'reporterUid', 'targetType', 'targetId', 'targetUid',
+                         'mediaKey', 'discussionId', 'reason', 'details', 'createdAt'])
+                    && request.resource.data.keys().hasAll([
+                         'reporterUid', 'targetType', 'targetId', 'targetUid',
+                         'mediaKey', 'reason', 'details', 'createdAt'])
+                    && request.resource.data.reporterUid == request.auth.uid
+                    && request.resource.data.targetUid is string
+                    && request.resource.data.targetUid != request.auth.uid
+                    && request.resource.data.targetType in ['review', 'discussion', 'reply']
+                    && request.resource.data.reason in ['spam', 'harassment', 'inappropriate', 'spoiler', 'other']
+                    && request.resource.data.targetId.size() > 0
+                    && request.resource.data.targetId.size() <= 100
+                    && request.resource.data.mediaKey is string
+                    && request.resource.data.mediaKey.size() <= 200
+                    && request.resource.data.details is string
+                    && request.resource.data.details.size() <= 300
+                    && request.resource.data.createdAt == request.time;
+
+      allow read, update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // COLLECTION GROUP
+    // Dipakai saat hapus akun untuk menemukan semua konten milik pengguna.
+    // Aksesnya sama dengan aturan baca per-path di atas (pengguna login).
+    // ---------------------------------------------------------------
+    match /{path=**}/reviews/{reviewId} {
+      allow read: if signedIn();
+    }
+
+    match /{path=**}/discussions/{discussionId} {
+      allow read: if signedIn();
+    }
+
+    match /{path=**}/replies/{replyId} {
+      allow read: if signedIn();
+    }
+
+    match /{path=**}/ratings/{ratingUid} {
+      allow read: if signedIn();
+    }
+
+    // Semua path lain ditolak secara bawaan.
+  }
+}
