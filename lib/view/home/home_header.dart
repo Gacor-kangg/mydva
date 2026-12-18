@@ -173,7 +173,7 @@ mixin _HomeHeaderMixin on _HomeBase {
                 backgroundImage: hasPhoto
                     ? CachedNetworkImageProvider(photoUrl)
                     : null,
-                onBackgroundImageError: hasPhoto ? (_, __) {} : null,
+                onBackgroundImageError: hasPhoto ? (_, _) {} : null,
                 child: hasPhoto
                     ? null
                     : const Icon(

@@ -36,8 +36,9 @@ mixin _DiscussionMixin on _DetailStateBase, _FeedbackCommonMixin {
     if (!await _confirmFeedbackDelete(
           isReply ? 'balasan ini' : 'diskusi ini',
         ) ||
-        !mounted)
+        !mounted) {
       return;
+    }
     try {
       if (isReply) {
         await _feedback.deleteReply(
@@ -51,12 +52,13 @@ mixin _DiscussionMixin on _DetailStateBase, _FeedbackCommonMixin {
           discussionId: comment.id,
         );
       }
-      if (mounted)
+      if (mounted) {
         _showMessage(
           isReply
               ? 'Balasan berhasil dihapus.'
               : 'Diskusi dan balasannya berhasil dihapus.',
         );
+      }
     } catch (e) {
       if (mounted) _showMessage('Gagal menghapus: ${friendlyError(e)}');
     }
@@ -108,10 +110,12 @@ mixin _DiscussionMixin on _DetailStateBase, _FeedbackCommonMixin {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _feedback.discussions(widget.media.mediaKey),
       builder: (context, snapshot) {
-        if (snapshot.hasError)
+        if (snapshot.hasError) {
           return _feedbackError(friendlyError(snapshot.error));
-        if (!snapshot.hasData)
+        }
+        if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
         final comments = snapshot.data!.docs
             .map((doc) {
               final d = doc.data();

@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/media_model.dart';
@@ -8,8 +7,7 @@ import '../repositories/my_list_repository.dart';
 class MyListController {
   final MyListRepository _repository;
 
-  MyListController({required MyListRepository repository})
-    : _repository = repository;
+  MyListController({required this._repository});
 
   /// Memuat entry milik user untuk media ini. Null jika belum disimpan
   /// atau jika pemuatan gagal (pesan error dikembalikan lewat [onError]).

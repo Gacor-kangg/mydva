@@ -5,8 +5,7 @@ import '../repositories/auth_repository.dart';
 class AuthController {
   final AuthRepository _repository;
 
-  AuthController({required AuthRepository repository})
-      : _repository = repository;
+  AuthController({required this._repository});
 
   Stream<User?> authStateChanges() => _repository.authStateChanges();
 

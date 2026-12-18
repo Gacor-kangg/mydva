@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_colors.dart';
@@ -29,7 +29,7 @@ class AboutApplicationPage extends StatelessWidget {
   // DATA ANGGOTA
   // ============================================================
 
-  static const List<_Member> members = [
+  static const List<_Member> _members = [
     _Member(
       nama: 'Maksima Insan A',
       nim: '25051204438',
@@ -323,13 +323,13 @@ class AboutApplicationPage extends StatelessWidget {
           spacing: spacing,
           runSpacing: spacing,
           children: [
-            for (int i = 0; i < members.length; i++)
+            for (int i = 0; i < _members.length; i++)
               SizedBox(
                 width: cardWidth,
                 child: Reveal(
                   delay: Duration(milliseconds: 280 + i * 90),
                   child: _MemberCard(
-                    member: members[i],
+                    member: _members[i],
                     horizontal: columns == 1,
                   ),
                 ),

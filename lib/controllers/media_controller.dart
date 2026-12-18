@@ -11,8 +11,7 @@ import 'dart:async';
 class MediaController extends ChangeNotifier {
   final MediaRepository _repository;
 
-  MediaController({required MediaRepository repository})
-    : _repository = repository;
+  MediaController({required this._repository});
 
   static const List<String> mediaTypes = [
     'Film',

@@ -3,7 +3,7 @@ import '../services/user_service.dart';
 class UserRepository {
   final UserService _service;
 
-  UserRepository({required UserService service}) : _service = service;
+  UserRepository({required this._service});
 
   String? get currentUid => _service.currentUid;
 

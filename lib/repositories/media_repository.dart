@@ -15,12 +15,10 @@ class MediaRepository {
   final KitsuService _kitsuService;
 
   MediaRepository({
-    required TmdbService tmdbService,
-    required AnilistService anilistService,
-    required KitsuService kitsuService,
-  }) : _tmdbService = tmdbService,
-       _anilistService = anilistService,
-       _kitsuService = kitsuService;
+    required this._tmdbService,
+    required this._anilistService,
+    required this._kitsuService,
+  });
 
   // =========================
   // FILM - TMDB

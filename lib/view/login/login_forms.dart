@@ -72,7 +72,7 @@ mixin _LoginFormMixin on _LoginBase, _LoginAuthMixin {
           alignment: Alignment.topLeft,
           children: [
             ...previousChildren,
-            if (currentChild != null) currentChild,
+            ?currentChild,
           ],
         );
       },
@@ -153,7 +153,7 @@ mixin _LoginFormMixin on _LoginBase, _LoginAuthMixin {
             label: const Text('Lanjutkan dengan Google'),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.white,
-              side: BorderSide(color: Colors.white.withOpacity(0.24)),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
               padding: const EdgeInsets.symmetric(vertical: 15),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),

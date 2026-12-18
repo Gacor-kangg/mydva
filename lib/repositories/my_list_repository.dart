@@ -5,7 +5,7 @@ import '../services/my_list_service.dart';
 class MyListRepository {
   final MyListService _service;
 
-  MyListRepository({required MyListService service}) : _service = service;
+  MyListRepository({required this._service});
 
   Future<MyListEntry?> getEntry(MediaModel media) =>
       _service.get(media.mediaKey);

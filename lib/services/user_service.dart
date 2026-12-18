@@ -114,7 +114,7 @@ class UserService {
     await _firestore.collection('public_profiles').doc(user.uid).set({
       'uid': user.uid,
       'username': cleanName,
-      if (photoUrl != null) 'photoUrl': photoUrl,
+      'photoUrl': ?photoUrl,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 

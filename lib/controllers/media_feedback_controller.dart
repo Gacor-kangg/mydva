@@ -4,8 +4,7 @@ import '../repositories/media_feedback_repository.dart';
 
 class MediaFeedbackController {
   final MediaFeedbackRepository _repository;
-  MediaFeedbackController({required MediaFeedbackRepository repository})
-    : _repository = repository;
+  MediaFeedbackController({required this._repository});
 
   Stream<QuerySnapshot<Map<String, dynamic>>> reviews(String mediaKey) =>
       _repository.reviews(mediaKey);

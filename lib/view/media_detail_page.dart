@@ -2,7 +2,7 @@ import 'dart:async';
 
 import '../utils/error_message.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -244,7 +244,7 @@ class _MediaDetailPageState extends _DetailStateBase
           alignment: Alignment.topLeft,
           children: [
             ...previousChildren,
-            if (currentChild != null) currentChild,
+            ?currentChild,
           ],
         );
       },

@@ -4,7 +4,7 @@ import '../services/auth_service.dart';
 class AuthRepository {
   final AuthService _service;
 
-  AuthRepository({required AuthService service}) : _service = service;
+  AuthRepository({required this._service});
 
   Stream<User?> authStateChanges() => _service.authStateChanges();
 

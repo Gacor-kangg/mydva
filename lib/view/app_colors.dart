@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Warna bersama untuk seluruh aplikasi.
 /// Halaman baru/upgrade memakai file ini, jadi mengubah satu warna

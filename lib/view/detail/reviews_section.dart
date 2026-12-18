@@ -6,10 +6,12 @@ mixin _ReviewsMixin on _DetailStateBase, _FeedbackCommonMixin {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _feedback.reviews(widget.media.mediaKey),
       builder: (context, snapshot) {
-        if (snapshot.hasError)
+        if (snapshot.hasError) {
           return _feedbackError(friendlyError(snapshot.error));
-        if (!snapshot.hasData)
+        }
+        if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
         final reviews = snapshot.data!.docs
             .map((doc) {
               final d = doc.data();
@@ -29,8 +31,9 @@ mixin _ReviewsMixin on _DetailStateBase, _FeedbackCommonMixin {
             })
             .where((r) => _isVisible(r.uid, r.id))
             .toList();
-        if (_sort == 'Most Helpful')
+        if (_sort == 'Most Helpful') {
           reviews.sort((a, b) => b.helpful.compareTo(a.helpful));
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

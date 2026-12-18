@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'no_internet_view.dart';
 
 import '../controllers/media_controller.dart';
