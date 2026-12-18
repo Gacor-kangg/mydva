@@ -49,3 +49,5 @@ app.*.map.json
 # Environment variables
 env.json
 *.jks
+release/
+hs_err_pid*.log
