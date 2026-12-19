@@ -166,7 +166,7 @@ mixin _HomeDataMixin on _HomeBase, _HeroMixin {
         _newestFirst(series).take(_newestLimit).toList(),
         'Series',
       ),
-      _section('Series Unggulan', series.take(5).toList(), 'Series'),
+      _section('Series Unggulan', series.take(15).toList(), 'Series'),
       _section(
         'Film Populer',
         _topRated(movies).take(_popularLimit).toList(),
